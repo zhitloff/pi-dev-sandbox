@@ -7,7 +7,7 @@ use rune::{
 
 use crate::config::Config;
 use crate::protocol::{SERVICES, ServiceState, clip_line};
-use crate::state::{Service, State};
+use crate::state::{Service, SettingsSection, State};
 use crate::theme::{H1, H2, HERO, MONO, MONO_SMALL, SMALL, TINY, Theme};
 
 #[cfg(target_os = "macos")]
@@ -842,16 +842,18 @@ fn workdir_card(s: &State, t: Theme) -> El {
 // Browser summary and about cards
 
 fn info_row(t: Theme, label: &str, value: &str, mono: bool) -> El {
+    let content = text(value.to_string())
+        .font(if mono { MONO_SMALL } else { SMALL })
+        .color(if mono { t.text_secondary } else { t.text });
     col()
         .w_full()
         .gap(2.0)
         .child(text(label.to_string()).font(TINY).color(t.text_muted))
-        .child(
-            text(value.to_string())
-                .font(if mono { MONO_SMALL } else { SMALL })
-                .color(if mono { t.text_secondary } else { t.text })
-                .wrap(),
-        )
+        .child(if mono {
+            content.truncate_middle()
+        } else {
+            content.wrap()
+        })
 }
 
 fn browser_card(s: &State, t: Theme) -> El {
@@ -875,7 +877,8 @@ fn browser_card(s: &State, t: Theme) -> El {
                 .child(text("Браузер для Pi Web".to_string()).font(H2).color(t.text))
                 .child(
                     button(t, ButtonKind::Ghost, "Изменить", true, |s: &mut State| {
-                        s.show_settings = true
+                        s.show_settings = true;
+                        s.settings_section = SettingsSection::Browser;
                     })
                     .key("open-settings-button"),
                 ),
@@ -1099,25 +1102,51 @@ fn footer(s: &State, t: Theme) -> El {
 // Settings
 
 fn settings_content(s: &State, t: Theme) -> El {
-    let mut content = col()
+    let mut pane = col()
+        .key("settings-pane")
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .h_full()
+        .scroll(ScrollSpec::default())
+        .pr(4.0)
+        .pb(4.0)
+        .gap(14.0)
+        .child(settings_hero(s, t));
+    match s.settings_section {
+        SettingsSection::Browser => pane = pane.child(browsers_card(s, t)),
+        SettingsSection::Data => pane = pane.child(data_card(s, t)),
+    }
+    if let Some(toast) = toast_el(s, t) {
+        pane = pane.child(toast);
+    }
+    row()
         .key("settings-content")
         .grow(1.0)
         .min_h(0.0)
         .w_full()
-        .scroll(ScrollSpec::default())
+        .gap(18.0)
         .px(24.0)
         .pb(22.0)
-        .gap(14.0)
-        .child(settings_hero(t))
-        .child(browsers_card(s, t))
-        .child(data_card(s, t));
-    if let Some(toast) = toast_el(s, t) {
-        content = content.child(toast);
-    }
-    content.child(footer(s, t))
+        .child(pane.child(footer(s, t)))
+        .child(settings_nav(s, t))
 }
 
-fn settings_hero(t: Theme) -> El {
+fn settings_section_copy(section: SettingsSection) -> (&'static str, &'static str) {
+    match section {
+        SettingsSection::Browser => (
+            "Браузер для Pi Web",
+            "Выберите браузер из установленных в системе. Кнопка «Открыть Pi Web» будет запускать его; выбор запоминается в config.txt.",
+        ),
+        SettingsSection::Data => (
+            "Данные и ядро",
+            "Где приложение хранит данные, ядро песочницы и состояние Pi. Файлы создаются автоматически при запуске.",
+        ),
+    }
+}
+
+fn settings_hero(s: &State, t: Theme) -> El {
+    let (title, subtitle) = settings_section_copy(s.settings_section);
     col()
         .key("settings-hero")
         .w_full()
@@ -1139,15 +1168,12 @@ fn settings_hero(t: Theme) -> El {
                         .min_w(0.0)
                         .shrink()
                         .child(pill(t, "Настройки", t.accent))
-                        .child(text("Настройки приложения".to_string()).font(HERO).color(t.text))
+                        .child(text(title.to_string()).font(HERO).color(t.text))
                         .child(
-                            text(
-                                "Выбор браузера для Pi Web и расположение данных. Изменения сохраняются автоматически в config.txt."
-                                    .to_string(),
-                            )
-                            .font(SMALL)
-                            .color(t.text_secondary)
-                            .wrap(),
+                            text(subtitle.to_string())
+                                .font(SMALL)
+                                .color(t.text_secondary)
+                                .wrap(),
                         ),
                 )
                 .child(
@@ -1159,29 +1185,116 @@ fn settings_hero(t: Theme) -> El {
         )
 }
 
+fn settings_nav(s: &State, t: Theme) -> El {
+    let items = [
+        (SettingsSection::Browser, "Браузер", "Браузер для Pi Web"),
+        (SettingsSection::Data, "Данные и ядро", "Каталоги и файлы"),
+    ];
+    let mut list = col().w_full().gap(6.0);
+    for (section, title, hint) in items {
+        list = list.child(settings_nav_item(
+            t,
+            section,
+            title,
+            hint,
+            s.settings_section == section,
+        ));
+    }
+    col()
+        .key("settings-nav")
+        .w(232.0)
+        .h_full()
+        .min_h(0.0)
+        .shrink()
+        .padding(14.0)
+        .gap(10.0)
+        .radius(14.0)
+        .fill(t.card)
+        .border(1.0, t.card_border)
+        .border_layout()
+        .child(text("Разделы".to_string()).font(TINY).color(t.text_muted))
+        .child(list)
+}
+
+fn settings_nav_item(
+    t: Theme,
+    section: SettingsSection,
+    title: &str,
+    hint: &str,
+    selected: bool,
+) -> El {
+    let key = match section {
+        SettingsSection::Browser => "settings-nav-browser",
+        SettingsSection::Data => "settings-nav-data",
+    };
+    let mark = if selected {
+        el().size(18.0, 18.0)
+            .radius(9.0)
+            .center()
+            .fill(t.accent)
+            .child(
+                text("✓".to_string())
+                    .font(TextStyle::new(11.0, 700.0))
+                    .color(t.on_accent),
+            )
+    } else {
+        el().size(18.0, 18.0)
+            .radius(9.0)
+            .border(1.5, t.card_border_strong)
+            .border_layout()
+            .fill(Color::TRANSPARENT)
+    };
+    row()
+        .key(key)
+        .w_full()
+        .gap(11.0)
+        .padding(11.0)
+        .radius(10.0)
+        .center_y()
+        .focusable(true)
+        .role("button")
+        .label(title.to_string())
+        .fill(if selected {
+            t.accent.alpha(if t.dark { 0.14 } else { 0.10 })
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover_fill(if selected { t.accent.alpha(0.22) } else { t.hover })
+        .press_fill(t.press)
+        .border(
+            1.0,
+            if selected {
+                t.accent.alpha(0.55)
+            } else {
+                Color::TRANSPARENT
+            },
+        )
+        .border_layout()
+        .on_press(move |s: &mut State| s.settings_section = section)
+        .child(mark)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .shrink()
+                .gap(2.0)
+                .child(
+                    text(title.to_string())
+                        .font(SMALL)
+                        .color(if selected { t.accent_text } else { t.text })
+                        .truncate(),
+                )
+                .child(text(hint.to_string()).font(TINY).color(t.text_muted).truncate()),
+        )
+}
+
 fn browsers_card(s: &State, t: Theme) -> El {
     let head = row()
         .w_full()
         .gap(12.0)
         .justify_between()
-        .items_start()
-        .child(
-            col()
-                .gap(3.0)
-                .grow(1.0)
-                .min_w(0.0)
-                .shrink()
-                .child(text("Браузер для Pi Web".to_string()).font(H2).color(t.text))
-                .child(
-                    text(
-                        "Выберите браузер из установленных в системе. Кнопка «Открыть Pi Web» будет запускать его; выбор запоминается."
-                            .to_string(),
-                    )
-                    .font(TINY)
-                    .color(t.text_muted)
-                    .wrap(),
-                ),
-        )
+        .center_y()
+        .child(text("Установленные браузеры".to_string()).font(H2).color(t.text))
         .child(
             button_tx(
                 t,
@@ -1349,7 +1462,6 @@ fn data_card(s: &State, t: Theme) -> El {
     );
     card(t)
         .key("data-card")
-        .child(text("Данные и ядро".to_string()).font(H2).color(t.text))
         .child(info_row(t, "Каталог данных", &s.paths.root.display().to_string(), true))
         .child(info_row(t, "Ядро песочницы (копия из pi.dev)", &core, true))
         .child(info_row(

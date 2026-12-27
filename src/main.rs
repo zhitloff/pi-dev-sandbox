@@ -18,7 +18,7 @@ use rune::{App, AppSpec, Cx, El, QuitResponse, TextEdit};
 use crate::browsers::Browser;
 use crate::config::Config;
 use crate::protocol::Snapshot;
-use crate::state::{Service, State, poll};
+use crate::state::{Service, SettingsSection, State, poll};
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     ui::view(s, cx)
@@ -212,6 +212,11 @@ fn scene_settings_light(s: &mut State) {
     s.theme_override = Some(false);
 }
 
+fn scene_settings_data(s: &mut State) {
+    scene_settings(s);
+    s.settings_section = SettingsSection::Data;
+}
+
 fn scene_browser_missing(s: &mut State) {
     scene_running(s);
     s.config.browser = Some("/Applications/Old Browser.app".into());
@@ -239,6 +244,7 @@ fn main() {
             ("browser-missing", scene_browser_missing),
             ("settings", scene_settings),
             ("settings-light", scene_settings_light),
+            ("settings-data", scene_settings_data),
         ],
         setup: Some(|s: &mut State, waker| s.backend.set_waker(waker)),
         poll: Some(poll),
@@ -583,8 +589,18 @@ mod tests {
         rt.click_by_role("button", "Настройки");
         rt.frame(0.0);
         assert!(rt.state.show_settings);
+        rt.find("settings-nav").expect("settings menu");
         rt.find("browsers-card").expect("browser settings card");
+        assert!(rt.find("data-card").is_none(), "only the selected section is shown");
+        rt.click_by_role("button", "Данные и ядро");
+        rt.frame(0.0);
+        assert_eq!(rt.state.settings_section, SettingsSection::Data);
         rt.find("data-card").expect("data card");
+        assert!(rt.find("browsers-card").is_none());
+        rt.click_by_role("button", "Браузер");
+        rt.frame(0.0);
+        assert_eq!(rt.state.settings_section, SettingsSection::Browser);
+        rt.find("browsers-card").expect("browser settings card");
         rt.click_by_role("button", "← Назад");
         rt.frame(0.0);
         assert!(!rt.state.show_settings);

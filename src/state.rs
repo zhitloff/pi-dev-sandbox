@@ -59,6 +59,14 @@ pub fn service_from_snapshot(snapshot: &Snapshot) -> Service {
     Service::Stopped
 }
 
+/// Sections of the settings screen; the menu sits on the right, the selected section on the left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettingsSection {
+    #[default]
+    Browser,
+    Data,
+}
+
 pub struct State {
     pub paths: Paths,
     pub config: Config,
@@ -72,6 +80,7 @@ pub struct State {
     pub browsers_loaded: bool,
     pub browsers_scanning: bool,
     pub show_settings: bool,
+    pub settings_section: SettingsSection,
     pub logs: Vec<String>,
     pub logs_open: bool,
     pub toast: Option<String>,
@@ -107,6 +116,7 @@ impl State {
             browsers_loaded: false,
             browsers_scanning: false,
             show_settings: false,
+            settings_section: SettingsSection::default(),
             logs: Vec::new(),
             logs_open: false,
             toast: None,

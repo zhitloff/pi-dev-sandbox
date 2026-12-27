@@ -7,7 +7,8 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
 
 ![Интерфейс pi-dev-sandbox](docs/preview.png)
 
-Настройки — выбор браузера для Pi Web:
+Настройки — окно разделено на две части: слева настройки выбранного раздела, справа меню
+разделов («Браузер» и «Данные и ядро»):
 
 ![Настройки](docs/settings.png)
 
@@ -89,7 +90,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.1.3-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.2.0-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
@@ -140,7 +141,7 @@ browser=/Applications/Google Chrome.app  # пусто → системный б�
 ```sh
 # сцены: stopped, stopped-light, running, running-light, starting, restarting, stopping,
 #        failed, docker-down, web-starting, partial, pending-workdir, browser-missing,
-#        settings, settings-light
+#        settings, settings-light, settings-data
 PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
     --scene running --snap running.png --scale 2
 ./target/debug/pi-dev-sandbox --list-scenes
