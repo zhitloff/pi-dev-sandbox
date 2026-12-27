@@ -11,14 +11,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 APP="target/bundle/pi-dev-sandbox.app"
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
-    "$APP/Contents/Info.plist" 2>/dev/null || echo 0.1.0)"
-DMG_OUT="dist/pi-dev-sandbox-${VERSION}-macos-aarch64.dmg"
-VOLNAME="pi-dev-sandbox ${VERSION}"
 
 if [ "${1:-}" = "--rebuild" ] || [ ! -d "$APP" ]; then
     rune bundle --format app
 fi
+
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+    "$APP/Contents/Info.plist" 2>/dev/null || echo 0.1.0)"
+DMG_OUT="dist/pi-dev-sandbox-${VERSION}-macos-aarch64.dmg"
+VOLNAME="pi-dev-sandbox ${VERSION}"
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/pi-dev-sandbox-dmg-stage.XXXXXX")"
 RW="$(mktemp -u "${TMPDIR:-/tmp}/pi-dev-sandbox-rw.XXXXXX").dmg"

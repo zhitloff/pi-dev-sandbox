@@ -1,6 +1,7 @@
 //! LLM providers and models stored in `<data>/pi-agent/models.json`.
 //!
-//! The file is mounted into `/root/.pi/agent` of the `pi` and `pi-web` containers. The form model
+//! The file is mounted into `/root/.pi/agent` of the `pi` and `pi-web` containers, and saving it
+//! keeps `defaultProvider`/`defaultModel` in the sibling `settings.json` valid. The form model
 //! keeps the original JSON objects so unknown provider/model keys (compat, cost, headers, ...)
 //! survive edits. Fetching models uses `baseUrl + /models`: first from inside the `proxy`
 //! container (where compose names like `proxy` resolve), then from the host (where `proxy`
@@ -763,6 +764,7 @@ impl LlmPage {
         }
         std::fs::write(path, text)
             .map_err(|err| format!("не удалось записать {}: {err}", path.display()))?;
+        reconcile_settings(path, &document);
         for provider in &mut self.providers {
             let key = provider.id.text.trim().to_string();
             provider.original_key = Some(key);
@@ -826,6 +828,96 @@ impl LlmPage {
             .and_then(|form| form.models.get(model))
             .map(ModelForm::label)
             .unwrap_or_else(|| "Без имени".into())
+    }
+}
+
+fn provider_model_ids(provider: &Value) -> Vec<&str> {
+    provider
+        .get("models")
+        .and_then(Value::as_array)
+        .map(|models| {
+            models
+                .iter()
+                .filter_map(|model| model.get("id").and_then(Value::as_str))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Keeps `settings.json` in sync with the saved providers: Pi resolves the model through
+/// `defaultProvider`, so renaming or deleting the provider key would otherwise make the
+/// selected model unavailable. Best effort: missing or invalid settings are left untouched.
+fn reconcile_settings(models_path: &Path, document: &Value) {
+    let Some(settings_path) = models_path.parent().map(|dir| dir.join("settings.json")) else {
+        return;
+    };
+    let Ok(existing) = std::fs::read_to_string(&settings_path) else {
+        return;
+    };
+    let Ok(mut settings) = serde_json::from_str::<Value>(&existing) else {
+        return;
+    };
+    let Some(settings_map) = settings.as_object_mut() else {
+        return;
+    };
+    let Some(providers) = document.get("providers").and_then(Value::as_object) else {
+        return;
+    };
+    let Some(first_key) = providers.keys().next() else {
+        return;
+    };
+    let current_provider = settings_map
+        .get("defaultProvider")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let current_model = settings_map
+        .get("defaultModel")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let provider_has_model = |key: &str, model: &str| {
+        providers
+            .get(key)
+            .is_some_and(|provider| provider_model_ids(provider).contains(&model))
+    };
+    let provider = if providers.contains_key(&current_provider)
+        && (current_model.is_empty() || provider_has_model(&current_provider, &current_model))
+    {
+        current_provider.clone()
+    } else if let Some((key, _)) = providers
+        .iter()
+        .find(|(_, provider)| !current_model.is_empty() && provider_model_ids(provider).contains(&current_model.as_str()))
+    {
+        key.clone()
+    } else if providers.contains_key(&current_provider) {
+        current_provider.clone()
+    } else {
+        first_key.clone()
+    };
+    let provider_models = providers
+        .get(&provider)
+        .map(provider_model_ids)
+        .unwrap_or_default();
+    let model = if provider_models.contains(&current_model.as_str()) {
+        current_model.clone()
+    } else {
+        provider_models.first().copied().unwrap_or("").to_string()
+    };
+    if provider != current_provider {
+        settings_map.insert("defaultProvider".into(), json!(provider));
+    }
+    if !model.is_empty() && model != current_model {
+        settings_map.insert("defaultModel".into(), json!(model));
+    }
+    let Ok(mut text) = serde_json::to_string_pretty(&settings) else {
+        return;
+    };
+    text.push('\n');
+    if text != existing {
+        let _ = std::fs::write(&settings_path, text);
     }
 }
 
@@ -1003,6 +1095,66 @@ mod tests {
         let after: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(after["providers"].get("lmstudio").is_none());
         assert!(after["providers"].get("local-llm").is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saving_models_keeps_settings_default_provider_valid() {
+        let dir = std::env::temp_dir().join(format!(
+            "pi-sandbox-settings-sync-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let agent = dir.join("pi-agent");
+        std::fs::create_dir_all(&agent).unwrap();
+        let models_path = agent.join("models.json");
+        let settings_path = agent.join("settings.json");
+        std::fs::write(
+            &models_path,
+            r#"{"providers":{"local-llm":{"name":"Neutrino","baseUrl":"http://proxy:8008/v1","api":"openai-completions","models":[{"id":"neutrino-2"}]}}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &settings_path,
+            r#"{"defaultProvider":"local-llm","defaultModel":"neutrino-2","theme":"dark"}"#,
+        )
+        .unwrap();
+
+        // Renaming the provider key updates defaultProvider but keeps other settings.
+        let mut page = LlmPage::load(&agent);
+        page.providers[0].id = TextEdit::new("Neutrino");
+        page.save_to(&models_path).unwrap();
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(settings["defaultProvider"], "Neutrino");
+        assert_eq!(settings["defaultModel"], "neutrino-2");
+        assert_eq!(settings["theme"], "dark");
+
+        // A model removed from the default provider falls back to a remaining model.
+        page.providers[0].models[0].id = TextEdit::new("neutrino-3");
+        page.save_to(&models_path).unwrap();
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(settings["defaultProvider"], "Neutrino");
+        assert_eq!(settings["defaultModel"], "neutrino-3");
+
+        // Deleting the default provider switches to the first remaining provider.
+        page.add_provider();
+        let extra = page.providers.last_mut().unwrap();
+        extra.id = TextEdit::new("other");
+        extra.base_url = TextEdit::new("http://proxy:8003/v1");
+        extra.add_model("model-x");
+        page.save_to(&models_path).unwrap();
+        let index = page
+            .providers
+            .iter()
+            .position(|provider| provider.id.text.trim() == "Neutrino")
+            .unwrap();
+        page.delete_provider(index, &models_path).unwrap();
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(settings["defaultProvider"], "other");
+        assert_eq!(settings["defaultModel"], "model-x");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
