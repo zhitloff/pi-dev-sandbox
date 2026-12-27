@@ -59,7 +59,7 @@ pub fn service_from_snapshot(snapshot: &Snapshot) -> Service {
     Service::Stopped
 }
 
-/// Sections of the settings screen; the menu sits on the right, the selected section on the left.
+/// Sections of the settings screen; the menu sits on the left, the selected section on the right.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsSection {
     #[default]

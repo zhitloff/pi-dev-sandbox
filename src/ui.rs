@@ -1128,8 +1128,8 @@ fn settings_content(s: &State, t: Theme) -> El {
         .gap(18.0)
         .px(24.0)
         .pb(22.0)
-        .child(pane.child(footer(s, t)))
         .child(settings_nav(s, t))
+        .child(pane.child(footer(s, t)))
 }
 
 fn settings_section_copy(section: SettingsSection) -> (&'static str, &'static str) {
