@@ -1,7 +1,7 @@
-// Draws assets/icon.png (1024×1024) for pi-dev-sandbox: gradient rounded square, white π,
-// and a dark terminal prompt badge. Usage: swift scripts/make-icon.swift [out.png]
+// Draws assets/icon.png (1024×1024) for pi-dev-sandbox using the official Pi logo
+// (earendil-works/pi: 4×4 pixel mark, coral/blue/yellow on a dark tile).
+// Usage: swift scripts/make-icon.swift [out.png]
 import AppKit
-import CoreText
 
 let outPath = CommandLine.arguments.dropFirst().first ?? "assets/icon.png"
 let size = 1024
@@ -16,56 +16,55 @@ NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = ctx
 let cg = ctx.cgContext
 
-// Background: inset rounded square with the app's blue→violet accent gradient.
+func color(_ hex: UInt32) -> CGColor {
+    CGColor(
+        red: CGFloat((hex >> 16) & 0xff) / 255,
+        green: CGFloat((hex >> 8) & 0xff) / 255,
+        blue: CGFloat(hex & 0xff) / 255,
+        alpha: 1
+    )
+}
+
+// Dark rounded square tile (same background as Pi's official app icon).
 let inset: CGFloat = 64
 let rect = CGRect(x: inset, y: inset, width: 1024 - inset * 2, height: 1024 - inset * 2)
 cg.addPath(CGPath(roundedRect: rect, cornerWidth: 208, cornerHeight: 208, transform: nil))
 cg.clip()
-let colors = [
-    NSColor(calibratedRed: 0.50, green: 0.61, blue: 1.0, alpha: 1).cgColor,
-    NSColor(calibratedRed: 0.60, green: 0.48, blue: 1.0, alpha: 1).cgColor,
-] as CFArray
-if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-    cg.drawLinearGradient(
-        gradient, start: CGPoint(x: inset, y: 1024 - inset), end: CGPoint(x: 1024 - inset, y: inset), options: []
+cg.setFillColor(color(0x151413))
+cg.fill(rect)
+
+// Official Pi pixel mark from apps/roam-mac/App/AppIcon.icon/Assets/pi-logo.svg
+// (and apps/roam/src/web/public/icons/favicon.svg), centered on half the canvas.
+let cell: CGFloat = 128
+let originX: CGFloat = (CGFloat(size) - cell * 4) / 2
+let originY: CGFloat = (CGFloat(size) - cell * 4) / 2
+
+func cellRect(_ col: Int, _ rowFromTop: Int, _ width: Int, _ height: Int) -> CGRect {
+    CGRect(
+        x: originX + CGFloat(col) * cell,
+        y: originY + CGFloat(4 - rowFromTop - height) * cell,
+        width: CGFloat(width) * cell,
+        height: CGFloat(height) * cell
     )
 }
-// Soft highlight in the top-left corner.
-cg.setFillColor(NSColor(calibratedWhite: 1, alpha: 0.10).cgColor)
-cg.fillEllipse(in: CGRect(x: -260, y: 560, width: 980, height: 980))
+
+let coral = color(0xE48A7A)
+let blue = color(0x4F8EB3)
+let yellow = color(0xEAB65D)
+
+// Coral: top bar (3 cells) + cell below its right end.
+cg.setFillColor(coral)
+cg.fill(cellRect(0, 0, 3, 1))
+cg.fill(cellRect(2, 1, 1, 1))
+// Blue: left column (3 cells) + bar to the right in the middle row.
+cg.setFillColor(blue)
+cg.fill(cellRect(0, 1, 1, 3))
+cg.fill(cellRect(1, 2, 1, 1))
+// Yellow: right column below the coral.
+cg.setFillColor(yellow)
+cg.fill(cellRect(3, 2, 1, 2))
+
 cg.restoreGState()
-
-func drawCentered(_ text: String, font: NSFont, color: NSColor, centerY: CGFloat) {
-    // CoreText draws straight into the bitmap's CGContext (NSAttributedString.draw does not
-    // scale fonts correctly in a bitmap context created this way).
-    let attrs: [NSAttributedString.Key: Any] = [
-        NSAttributedString.Key(kCTFontAttributeName as String): font as CTFont,
-        NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cgColor,
-    ]
-    let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
-    let bounds = CTLineGetBoundsWithOptions(line, [.useGlyphPathBounds])
-    cg.saveGState()
-    cg.textPosition = CGPoint(
-        x: (CGFloat(size) - bounds.width) / 2 - bounds.minX,
-        y: centerY - bounds.midY
-    )
-    CTLineDraw(line, cg)
-    cg.restoreGState()
-}
-
-// Big π.
-let piFont = NSFont.systemFont(ofSize: 590, weight: .bold)
-drawCentered("π", font: piFont, color: .white, centerY: 610)
-
-// Terminal prompt badge.
-let badge = CGRect(x: 292, y: 128, width: 440, height: 150)
-cg.setFillColor(NSColor(calibratedRed: 0.07, green: 0.09, blue: 0.16, alpha: 0.34).cgColor)
-cg.addPath(CGPath(roundedRect: badge, cornerWidth: 52, cornerHeight: 52, transform: nil))
-cg.fillPath()
-let promptFont = NSFont.monospacedSystemFont(ofSize: 92, weight: .bold)
-drawCentered(">_", font: promptFont, color: NSColor(calibratedWhite: 1, alpha: 0.96), centerY: badge.midY + 2)
-
-NSGraphicsContext.restoreGraphicsState()
 
 guard let png = rep.representation(using: .png, properties: [:]) else {
     fatalError("cannot encode PNG")
