@@ -204,6 +204,11 @@ fn scene_pending_workdir(s: &mut State) {
     s.workdir_edit = TextEdit::new("/Users/paul/DEV/AI/another-project");
 }
 
+fn scene_restart_required(s: &mut State) {
+    scene_running(s);
+    s.llm_config_changed = true;
+}
+
 fn scene_settings(s: &mut State) {
     scene_running(s);
     s.show_settings = true;
@@ -261,6 +266,7 @@ fn main() {
             ("web-starting", scene_web_starting),
             ("partial", scene_partial),
             ("pending-workdir", scene_pending_workdir),
+            ("restart-required", scene_restart_required),
             ("browser-missing", scene_browser_missing),
             ("settings", scene_settings),
             ("settings-light", scene_settings_light),
@@ -475,6 +481,27 @@ mod tests {
         assert_eq!(Config::load(&config_file).workdir, None);
         assert_eq!(s.workdir_edit.text, s.paths.default_workspace().display().to_string());
         assert_eq!(s.effective_workdir(), s.paths.default_workspace());
+    }
+
+    #[test]
+    fn dashboard_shows_red_notice_until_restart_after_llm_save() {
+        let mut s = ready_state("restart-notice");
+        scene_running(&mut s);
+        s.show_settings = true;
+        s.settings_section = SettingsSection::Llm;
+        let mut rt = runtime_with(s);
+        rt.click_by_role("button", "Редактировать");
+        rt.frame(0.0);
+        rt.click_by_role("button", "Сохранить");
+        rt.frame(0.0);
+        assert!(rt.state.llm_config_changed);
+        rt.click_by_role("button", "← Назад");
+        rt.frame(0.0);
+        rt.find("restart-required").expect("red restart notice");
+        assert!(rt.state.restart_required());
+        rt.update(|s, tx| s.request_restart(tx));
+        assert!(!rt.state.llm_config_changed);
+        assert!(!rt.state.restart_required());
     }
 
     #[test]

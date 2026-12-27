@@ -352,6 +352,19 @@ fn header(s: &State, t: Theme, dark: bool) -> El {
 // ---------------------------------------------------------------------------
 // Main dashboard
 
+fn restart_required_message(s: &State) -> Option<&'static str> {
+    if !s.restart_required() {
+        return None;
+    }
+    Some(if s.llm_config_changed && s.pending_workdir_change() {
+        "Изменены настройки LLM и рабочий каталог. Перезапустите сервис кнопкой «Перезапустить», чтобы применить изменения."
+    } else if s.llm_config_changed {
+        "Настройки LLM изменены. Перезапустите сервис кнопкой «Перезапустить», чтобы применить изменения."
+    } else {
+        "Рабочий каталог изменён. Перезапустите сервис кнопкой «Перезапустить», чтобы применить изменения."
+    })
+}
+
 fn main_content(s: &State, t: Theme) -> El {
     let mut content = col()
         .key("content")
@@ -362,7 +375,11 @@ fn main_content(s: &State, t: Theme) -> El {
         .px(24.0)
         .pb(22.0)
         .gap(14.0)
-        .child(hero(s, t))
+        .child(hero(s, t));
+    if let Some(message) = restart_required_message(s) {
+        content = content.child(callout(t, t.danger, message).key("restart-required"));
+    }
+    content = content
         .child(workdir_card(s, t))
         .child(
             row()

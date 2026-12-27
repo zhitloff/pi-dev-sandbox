@@ -2,19 +2,19 @@
   "app_id": "dev.pi.dev-sandbox",
   "artifacts": [
     {
-      "bytes": 18951396,
+      "bytes": 18954031,
       "format": "dmg",
-      "path": "/Users/paul/DEV/AI/pi-dev-sabdbox/dist/pi-dev-sandbox-0.3.2-macos-aarch64.dmg",
-      "sha256": "6483011c3f2ea120e1a1c221455092aba7e886465acf981b773c7ed9d366b14c",
+      "path": "/Users/paul/DEV/AI/pi-dev-sabdbox/dist/pi-dev-sandbox-0.3.3-macos-aarch64.dmg",
+      "sha256": "016dd38c8ae44805c8c869460f8ded0861f5fd1f493a979b58b1fef114ac781a",
       "target_key": "darwin-aarch64-dmg"
     }
   ],
-  "build_version": "0.3.2",
+  "build_version": "0.3.3",
   "executable": "pi-dev-sandbox",
   "name": "pi-dev-sandbox",
   "notarized": false,
   "schema": 1,
   "signed": true,
   "target": "macos-aarch64",
-  "version": "0.3.2"
+  "version": "0.3.3"
 }

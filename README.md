@@ -56,7 +56,9 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
   контейнеров. Неизвестные ключи провайдеров и моделей из `models.json` сохраняются.
   При сохранении `settings.json` синхронизируется с `models.json`: если провайдер по
   умолчанию переименован или удалён, `defaultProvider`/`defaultModel` переключаются на
-  доступного провайдера и его модель.
+  доступного провайдера и его модель. Если настройки LLM или рабочий каталог изменены у
+  запущенной песочницы, на главном экране появляется красное уведомление о необходимости
+  нажать «Перезапустить» — после перезапуска оно исчезает.
 - **Журнал** — вывод `docker compose` и служебные сообщения (сворачиваемый).
 - Тёмная и светлая темы (по системной теме или кнопкой в шапке).
 
@@ -105,7 +107,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.3.2-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.3.3-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
@@ -155,8 +157,9 @@ browser=/Applications/Google Chrome.app  # пусто → системный б�
 
 ```sh
 # сцены: stopped, stopped-light, running, running-light, starting, restarting, stopping,
-#        failed, docker-down, web-starting, partial, pending-workdir, browser-missing,
-#        settings, settings-light, settings-llm, settings-llm-menu, settings-data
+#        failed, docker-down, web-starting, partial, pending-workdir, restart-required,
+#        browser-missing, settings, settings-light, settings-llm, settings-llm-menu,
+#        settings-data
 PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
     --scene running --snap running.png --scale 2
 ./target/debug/pi-dev-sandbox --list-scenes

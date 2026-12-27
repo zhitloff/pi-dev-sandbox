@@ -85,6 +85,8 @@ pub struct State {
     pub settings_section: SettingsSection,
     /// LLM providers and models from `<data>/pi-agent/models.json`.
     pub llm: LlmPage,
+    /// `models.json` was saved after the running containers started; they need a restart.
+    pub llm_config_changed: bool,
     pub logs: Vec<String>,
     pub logs_open: bool,
     pub toast: Option<String>,
@@ -123,6 +125,7 @@ impl State {
             show_settings: false,
             settings_section: SettingsSection::default(),
             llm,
+            llm_config_changed: false,
             logs: Vec::new(),
             logs_open: false,
             toast: None,
@@ -151,6 +154,18 @@ impl State {
                 .applied_workdir
                 .as_ref()
                 .is_some_and(|applied| *applied != self.effective_workdir())
+    }
+
+    /// True when the running sandbox uses an older configuration than the one saved in the
+    /// app (LLM settings or the working directory): a restart is needed to apply it.
+    pub fn restart_required(&self) -> bool {
+        self.service.is_running() && (self.llm_config_changed || self.pending_workdir_change())
+    }
+
+    fn note_llm_config_saved(&mut self) {
+        if self.service.is_running() {
+            self.llm_config_changed = true;
+        }
     }
 
     pub fn is_animating(&self) -> bool {
@@ -199,6 +214,7 @@ impl State {
         }
         let workdir = self.effective_workdir();
         self.applied_workdir = Some(workdir.clone());
+        self.llm_config_changed = false;
         self.service = Service::Starting;
         self.backend.send(Command::Start { workdir });
         tx.announce("Запуск песочницы", LiveRegion::Polite);
@@ -210,6 +226,7 @@ impl State {
         }
         let workdir = self.effective_workdir();
         self.applied_workdir = Some(workdir.clone());
+        self.llm_config_changed = false;
         self.service = Service::Restarting;
         self.backend.send(Command::Restart { workdir });
         tx.announce("Перезапуск контейнеров", LiveRegion::Polite);
@@ -219,6 +236,7 @@ impl State {
         if !(self.service.is_running() || self.service.is_busy()) {
             return;
         }
+        self.llm_config_changed = false;
         self.service = Service::Stopping;
         self.backend.send(Command::Stop);
         tx.announce("Остановка песочницы", LiveRegion::Polite);
@@ -272,6 +290,7 @@ impl State {
         let path = self.models_file();
         match self.llm.save_to(&path) {
             Ok(()) => {
+                self.note_llm_config_saved();
                 let now = tx.clock();
                 self.logs.push(format!(
                     "Настройки LLM сохранены: {} (провайдеров: {})",
@@ -332,6 +351,7 @@ impl State {
                 let name = self.llm.provider_label(index);
                 match self.llm.delete_provider(index, &path) {
                     Ok(()) => {
+                        self.note_llm_config_saved();
                         let now = tx.clock();
                         self.logs.push(format!("LLM-провайдер удалён: {name}"));
                         self.show_toast(format!("Провайдер удалён: {name}"), now, tx);
@@ -565,6 +585,9 @@ impl State {
         }
         if self.service.is_running() && self.applied_workdir.is_none() {
             self.applied_workdir = Some(self.effective_workdir());
+        }
+        if !self.service.is_running() {
+            self.llm_config_changed = false;
         }
     }
 }
