@@ -17,7 +17,7 @@ use crate::core;
 use crate::http;
 use crate::paths::{self, Paths};
 use crate::protocol::{
-    Command, Event, OpKind, SERVICES, Snapshot, clean_line, clip_line, parse_compose_ps,
+    Command, Event, OpKind, Snapshot, WEB_SERVICE, clean_line, clip_line, parse_compose_ps,
 };
 
 type Events = Arc<Mutex<Vec<Event>>>;
@@ -201,12 +201,7 @@ impl Worker {
                 self.log_prepared(&prepared);
             }
             Err(message) => {
-                self.log(format!("Ошибка подготовки: {message}"));
-                self.refresh_status(true);
-                self.emit(Event::OperationFinished {
-                    kind,
-                    result: Err(message),
-                });
+                self.fail_operation(kind, message, "Ошибка подготовки");
                 return;
             }
         }
@@ -218,18 +213,9 @@ impl Worker {
         self.spawn_compose_job(kind, args);
     }
 
-    fn spawn_compose_job(&mut self, kind: OpKind, args: &[&str]) {
-        let Some(docker) = self.find_docker() else {
-            let message = "Docker не найден. Установите Docker Desktop и повторите попытку.".to_string();
-            self.log(format!("Ошибка: {message}"));
-            self.refresh_status(true);
-            self.emit(Event::OperationFinished {
-                kind,
-                result: Err(message),
-            });
-            return;
-        };
-        let mut cmd = Process::new(&docker);
+    /// Builds a `docker compose` invocation with the shared project arguments and captured output.
+    fn compose_command(&self, docker: &Path, args: &[&str]) -> Process {
+        let mut cmd = Process::new(docker);
         cmd.arg("compose")
             .arg("-f")
             .arg(self.paths.compose_file())
@@ -246,12 +232,31 @@ impl Worker {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let action = match kind {
-            OpKind::Start => "запуск",
-            OpKind::Restart => "перезапуск контейнеров",
-            OpKind::Stop => "остановка",
+        cmd
+    }
+
+    /// Logs a failure, refreshes the snapshot and reports the failed operation to the UI.
+    fn fail_operation(&mut self, kind: OpKind, message: String, log_prefix: &str) {
+        self.log(format!("{log_prefix}: {message}"));
+        self.refresh_status(true);
+        self.emit(Event::OperationFinished {
+            kind,
+            result: Err(message),
+        });
+    }
+
+    fn spawn_compose_job(&mut self, kind: OpKind, args: &[&str]) {
+        let Some(docker) = self.find_docker() else {
+            let message = "Docker не найден. Установите Docker Desktop и повторите попытку.".to_string();
+            self.fail_operation(kind, message, "Ошибка");
+            return;
         };
-        self.log(format!("docker compose {} — {action}…", args.join(" ")));
+        let mut cmd = self.compose_command(&docker, args);
+        self.log(format!(
+            "docker compose {} — {}…",
+            args.join(" "),
+            kind.action_label()
+        ));
         match cmd.spawn() {
             Ok(mut child) => {
                 let (lines_tx, lines_rx) = mpsc::channel::<String>();
@@ -270,13 +275,7 @@ impl Worker {
                 });
             }
             Err(err) => {
-                let message = format!("Не удалось запустить docker: {err}");
-                self.log(format!("Ошибка: {message}"));
-                self.refresh_status(true);
-                self.emit(Event::OperationFinished {
-                    kind,
-                    result: Err(message),
-                });
+                self.fail_operation(kind, format!("Не удалось запустить docker: {err}"), "Ошибка");
             }
         }
     }
@@ -307,12 +306,7 @@ impl Worker {
         let kind = job.kind;
         let tail: Vec<String> = job.tail.into_iter().collect();
         if status.success() {
-            let done = match kind {
-                OpKind::Start => "Песочница запущена.",
-                OpKind::Restart => "Контейнеры перезапущены.",
-                OpKind::Stop => "Песочница остановлена.",
-            };
-            self.log(done);
+            self.log(format!("{}.", kind.done_message()));
             self.refresh_status(true);
             self.emit(Event::OperationFinished {
                 kind,
@@ -320,12 +314,7 @@ impl Worker {
             });
         } else {
             let message = operation_error(kind, &status, &tail);
-            self.log(format!("Ошибка: {message}"));
-            self.refresh_status(true);
-            self.emit(Event::OperationFinished {
-                kind,
-                result: Err(message),
-            });
+            self.fail_operation(kind, message, "Ошибка");
         }
     }
 
@@ -357,23 +346,8 @@ impl Worker {
             return;
         };
         snapshot.docker_found = true;
-        let output = Process::new(&docker)
-            .arg("compose")
-            .arg("-f")
-            .arg(self.paths.compose_file())
-            .arg("--project-directory")
-            .arg(&self.paths.root)
-            .arg("-p")
-            .arg(paths::PROJECT_NAME)
-            .arg("--ansi")
-            .arg("never")
-            .args(["ps", "-a", "--format", "json"])
-            .current_dir(&self.paths.root)
-            .env("PATH", paths::augmented_path())
-            .env("DOCKER_CLI_HINTS", "false")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+        let output = self
+            .compose_command(&docker, &["ps", "-a", "--format", "json"])
             .output();
         match output {
             Ok(out) if out.status.success() => {
@@ -412,7 +386,7 @@ impl Worker {
             }
         }
         if snapshot.error.is_none()
-            && let Some(pi_web) = snapshot.services.iter().find(|s| s.name == SERVICES[1])
+            && let Some(pi_web) = snapshot.services.iter().find(|s| s.name == WEB_SERVICE)
             && pi_web.is_running()
         {
             snapshot.web_ready = http::probe(paths::WEB_PORT);
@@ -459,7 +433,7 @@ impl Worker {
             .name("pi-dev-sandbox-models".into())
             .spawn(move || {
                 let compose = paths.compose_file();
-                let result = crate::models::fetch_models(
+                let result = crate::llm::fetch_models(
                     docker.as_deref(),
                     &compose,
                     &paths.root,

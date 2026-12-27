@@ -5,7 +5,7 @@ mod browsers;
 mod config;
 mod core;
 mod http;
-mod models;
+mod llm;
 mod paths;
 mod protocol;
 mod state;
@@ -18,7 +18,7 @@ use rune::{App, AppSpec, Cx, El, QuitResponse, TextEdit};
 
 use crate::browsers::Browser;
 use crate::config::Config;
-use crate::models::RemoteModels;
+use crate::llm::RemoteModels;
 use crate::protocol::Snapshot;
 use crate::state::{Service, SettingsSection, State, poll};
 

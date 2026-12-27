@@ -1,6 +1,6 @@
 [package]
 name = "pi-dev-sandbox"
-version = "0.3.4"
+version = "0.3.5"
 edition = "2024"
 description = "pi-dev-sandbox — desktop runner for the Pi coding agent Docker sandbox"
 license = "MIT"

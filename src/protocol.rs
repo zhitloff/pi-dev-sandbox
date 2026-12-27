@@ -7,6 +7,8 @@ use crate::browsers::Browser;
 
 /// Compose services in display order.
 pub const SERVICES: [&str; 3] = ["pi", "pi-web", "proxy"];
+/// The Pi Web service; its container gates the HTTP probe.
+pub const WEB_SERVICE: &str = SERVICES[1];
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct ServiceState {
@@ -156,6 +158,15 @@ pub enum OpKind {
 }
 
 impl OpKind {
+    /// Short action name for the operation log line.
+    pub fn action_label(self) -> &'static str {
+        match self {
+            OpKind::Start => "запуск",
+            OpKind::Restart => "перезапуск контейнеров",
+            OpKind::Stop => "остановка",
+        }
+    }
+
     pub fn done_message(self) -> &'static str {
         match self {
             OpKind::Start => "Песочница запущена",

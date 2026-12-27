@@ -107,7 +107,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.3.4-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.3.5-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
@@ -170,11 +170,14 @@ PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
 - `src/main.rs` — окно Rune, демо-сцены для `--snap`/`--scene`, жизненный цикл
   (`on_ready` → `Bootstrap`, `on_quit_request` → остановка воркера; контейнеры продолжают
   работать в фоне), тесты.
-- `src/ui.rs` — весь интерфейс (шапка, hero со статусом и кнопками, карточка рабочего
-  каталога, карточка браузера, «О песочнице», журнал, экран настроек).
-- `src/models.rs` — `pi-agent/models.json`: формы провайдеров и моделей, сохранение с
-  проверкой и сохранением неизвестных полей, выбор типа API, запрос `/models` (docker →
-  curl → встроенный HTTP-клиент) и разбор ответа.
+- `src/ui/` — интерфейс: `mod.rs` (окно и шапка), `components.rs` (кнопки, карточки, пилюли),
+  `dashboard.rs` (hero со статусом и кнопками, карточка рабочего каталога, карточка браузера,
+  «О песочнице», журнал), `settings.rs` (навигация настроек, браузеры, данные) и `llm.rs`
+  (провайдеры и модели).
+- `src/llm/` — `pi-agent/models.json`: `transport.rs` (запрос `/models`: docker → curl →
+  встроенный HTTP-клиент, преобразование адресов и разбор ответа), `form.rs` (формы
+  провайдеров и моделей) и `page.rs` (загрузка, проверка, сохранение с неизвестными полями и
+  синхронизация `settings.json`).
 - `src/theme.rs` — палитра и типографика тёмной/светлой темы (в стиле Neutrino).
 - `src/state.rs` — состояние экрана, действия (`request_start`, `request_restart`,
   `request_stop`, `set_workdir`, `select_browser`, `save_llm_settings`,

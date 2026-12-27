@@ -8,9 +8,9 @@ use rune::{LiveRegion, TextEdit, Tx};
 use crate::backend::Backend;
 use crate::browsers::{self, Browser};
 use crate::config::{Config, expand_path};
-use crate::models::{DeleteTarget, LlmPage, RemoteModels};
+use crate::llm::{DeleteTarget, LlmPage, RemoteModels};
 use crate::paths::Paths;
-use crate::protocol::{Command, Event, Snapshot, clip_line};
+use crate::protocol::{Command, Event, OpKind, Snapshot, clip_line};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Service {
@@ -212,24 +212,37 @@ impl State {
         if self.service.is_busy() || self.service.is_running() {
             return;
         }
-        let workdir = self.effective_workdir();
-        self.applied_workdir = Some(workdir.clone());
-        self.llm_config_changed = false;
-        self.service = Service::Starting;
-        self.backend.send(Command::Start { workdir });
-        tx.announce("Запуск песочницы", LiveRegion::Polite);
+        self.begin_operation(OpKind::Start, tx);
     }
 
     pub fn request_restart(&mut self, tx: &mut Tx) {
         if !self.service.is_running() {
             return;
         }
+        self.begin_operation(OpKind::Restart, tx);
+    }
+
+    /// Marks the working directory as applied, switches to the busy state and sends the command.
+    fn begin_operation(&mut self, kind: OpKind, tx: &mut Tx) {
         let workdir = self.effective_workdir();
         self.applied_workdir = Some(workdir.clone());
         self.llm_config_changed = false;
-        self.service = Service::Restarting;
-        self.backend.send(Command::Restart { workdir });
-        tx.announce("Перезапуск контейнеров", LiveRegion::Polite);
+        let (command, service, announce) = match kind {
+            OpKind::Start => (
+                Command::Start { workdir },
+                Service::Starting,
+                "Запуск песочницы",
+            ),
+            OpKind::Restart => (
+                Command::Restart { workdir },
+                Service::Restarting,
+                "Перезапуск контейнеров",
+            ),
+            OpKind::Stop => return,
+        };
+        self.service = service;
+        self.backend.send(command);
+        tx.announce(announce, LiveRegion::Polite);
     }
 
     pub fn request_stop(&mut self, tx: &mut Tx) {
@@ -244,8 +257,7 @@ impl State {
 
     pub fn open_docker_desktop(&mut self, tx: &mut Tx) {
         self.backend.send(Command::OpenDocker);
-        let now = tx.clock();
-        self.show_toast("Запускаем Docker Desktop…", now, tx);
+        self.toast_now("Запускаем Docker Desktop…", tx);
     }
 
     pub fn refresh_browsers(&mut self, tx: &mut Tx) {
@@ -264,8 +276,7 @@ impl State {
         self.config.browser = id;
         self.save_config();
         let name = self.selected_browser_name();
-        let now = tx.clock();
-        self.show_toast(format!("Браузер: {name}"), now, tx);
+        self.toast_now(format!("Браузер: {name}"), tx);
         tx.announce(format!("Выбран браузер: {name}"), LiveRegion::Polite);
     }
 
@@ -291,22 +302,19 @@ impl State {
         match self.llm.save_to(&path) {
             Ok(()) => {
                 self.note_llm_config_saved();
-                let now = tx.clock();
                 self.logs.push(format!(
                     "Настройки LLM сохранены: {} (провайдеров: {})",
                     path.display(),
                     self.llm.providers.len()
                 ));
-                self.show_toast("Настройки LLM сохранены", now, tx);
+                self.toast_now("Настройки LLM сохранены", tx);
                 tx.announce("Настройки LLM сохранены", LiveRegion::Polite);
             }
             Err(message) => {
                 self.llm.error = Some(message.clone());
-                let now = tx.clock();
-                self.logs.push(format!("Ошибка: не удалось сохранить LLM: {message}"));
-                self.show_toast(
+                self.report_error(
+                    format!("Ошибка: не удалось сохранить LLM: {message}"),
                     format!("Не удалось сохранить: {}", clip_line(&message, 80)),
-                    now,
                     tx,
                 );
             }
@@ -323,8 +331,7 @@ impl State {
         }
         let url = provider.models_url();
         if url.is_empty() {
-            let now = tx.clock();
-            self.show_toast("Сначала укажите Base URL провайдера", now, tx);
+            self.toast_now("Сначала укажите Base URL провайдера", tx);
             return;
         }
         self.llm.next_request += 1;
@@ -352,18 +359,13 @@ impl State {
                 match self.llm.delete_provider(index, &path) {
                     Ok(()) => {
                         self.note_llm_config_saved();
-                        let now = tx.clock();
                         self.logs.push(format!("LLM-провайдер удалён: {name}"));
-                        self.show_toast(format!("Провайдер удалён: {name}"), now, tx);
+                        self.toast_now(format!("Провайдер удалён: {name}"), tx);
                     }
                     Err(message) => {
-                        let now = tx.clock();
-                        self.logs.push(format!(
-                            "Ошибка: не удалось удалить LLM-провайдера: {message}"
-                        ));
-                        self.show_toast(
+                        self.report_error(
+                            format!("Ошибка: не удалось удалить LLM-провайдера: {message}"),
                             format!("Не удалось удалить: {}", clip_line(&message, 80)),
-                            now,
                             tx,
                         );
                     }
@@ -372,10 +374,8 @@ impl State {
             DeleteTarget::Model { provider, model } => {
                 let name = self.llm.model_label(provider, model);
                 self.llm.remove_model(provider, model);
-                let now = tx.clock();
-                self.show_toast(
+                self.toast_now(
                     format!("Модель удалена: {name} — сохраните изменения"),
-                    now,
                     tx,
                 );
             }
@@ -400,17 +400,13 @@ impl State {
                     .unwrap_or_else(|| "системном браузере".to_string());
                 tx.announce(format!("Открываем Pi Web в {name}"), LiveRegion::Polite);
                 if fallback_note {
-                    let now = tx.clock();
-                    self.show_toast("Выбранный браузер не найден — открыли в системном", now, tx);
+                    self.toast_now("Выбранный браузер не найден — открыли в системном", tx);
                 }
             }
             Err(message) => {
-                let now = tx.clock();
-                self.logs
-                    .push(format!("Ошибка: не удалось открыть браузер: {}", clip_line(&message, 160)));
-                self.show_toast(
+                self.report_error(
+                    format!("Ошибка: не удалось открыть браузер: {}", clip_line(&message, 160)),
                     format!("Не удалось открыть браузер: {}", clip_line(&message, 90)),
-                    now,
                     tx,
                 );
             }
@@ -420,15 +416,12 @@ impl State {
     pub fn reveal_workdir(&mut self, tx: &mut Tx) {
         let path = self.effective_workdir();
         if !path.is_dir() {
-            let now = tx.clock();
-            self.show_toast("Каталог не найден", now, tx);
+            self.toast_now("Каталог не найден", tx);
             return;
         }
         if let Err(err) = rune::open_path(&path) {
-            let now = tx.clock();
-            self.show_toast(
+            self.toast_now(
                 format!("Не удалось открыть каталог: {}", clip_line(&err.to_string(), 80)),
-                now,
                 tx,
             );
         }
@@ -438,8 +431,7 @@ impl State {
     pub fn set_workdir(&mut self, path: PathBuf, tx: &mut Tx) {
         if !path.is_dir() {
             self.workdir_invalid = true;
-            let now = tx.clock();
-            self.show_toast("Каталог не найден", now, tx);
+            self.toast_now("Каталог не найден", tx);
             return;
         }
         self.workdir_invalid = false;
@@ -450,11 +442,10 @@ impl State {
         if changed {
             self.save_config();
         }
-        let now = tx.clock();
         if self.pending_workdir_change() {
-            self.show_toast("Каталог сохранён — нажмите «Перезапустить», чтобы применить", now, tx);
+            self.toast_now("Каталог сохранён — нажмите «Перезапустить», чтобы применить", tx);
         } else {
-            self.show_toast("Рабочий каталог сохранён", now, tx);
+            self.toast_now("Рабочий каталог сохранён", tx);
         }
     }
 
@@ -492,6 +483,18 @@ impl State {
         self.toast = Some(text);
         self.toast_until = Some(now + 2.4);
         tx.wake_after(Duration::from_millis(2500));
+    }
+
+    /// Shows a toast stamped with the current clock.
+    pub fn toast_now(&mut self, text: impl Into<String>, tx: &mut Tx) {
+        let now = tx.clock();
+        self.show_toast(text, now, tx);
+    }
+
+    /// Appends an error line to the log and shows a short toast.
+    fn report_error(&mut self, log_line: impl Into<String>, toast: impl Into<String>, tx: &mut Tx) {
+        self.logs.push(log_line.into());
+        self.toast_now(toast, tx);
     }
 
     pub fn shutdown(&self) {

@@ -7,10 +7,14 @@ agent (контейнеры `pi`, `pi-web`, `proxy`). Интерфейс и те
 образцу приложения Neutrino (`/Users/paul/DEV/AI/Neutrino`), ядро песочницы скопировано из
 `/Users/paul/DEV/AI/pi.dev`.
 
-- `src/` — исходники: `main.rs` (окно, сцены, жизненный цикл, тесты), `ui.rs` (интерфейс),
-  `state.rs` (состояние и действия), `backend.rs` (воркер: `docker compose`, статус, браузеры),
-  `core.rs` (встроенное ядро и генерация compose), `browsers.rs` (поиск браузеров и запуск URL),
-  `config.rs`, `paths.rs`, `protocol.rs`, `http.rs`, `theme.rs`.
+- `src/` — исходники: `main.rs` (окно, сцены, жизненный цикл, тесты), `ui/` (интерфейс:
+  `mod.rs` — окно и шапка, `components.rs` — общие компоненты, `dashboard.rs` — главный экран,
+  `settings.rs` — настройки и браузеры, `llm.rs` — раздел LLM), `llm/` (`pi-agent/models.json`:
+  `transport.rs` — запрос `/models`, `form.rs` — формы провайдеров и моделей, `page.rs` —
+  загрузка/сохранение и синхронизация `settings.json`), `state.rs` (состояние и действия),
+  `backend.rs` (воркер: `docker compose`, статус, браузеры), `core.rs` (встроенное ядро и
+  генерация compose), `browsers.rs` (поиск браузеров и запуск URL), `config.rs`, `paths.rs`,
+  `protocol.rs`, `http.rs`, `theme.rs`.
 - `core/` — копия ядра из `pi.dev`: `Dockerfile.pi`, `docker-compose.yaml`, `nginx-proxy.conf`,
   `pi-agent/models.json`, `pi-agent/settings.json`. Встраивается в бинарник через `include_str!`;
   при старте раскладывается в `<данные>/core`. Runtime-состояние pi.dev сюда не копируется.
