@@ -1,6 +1,6 @@
 /target
 .idea/
-/.DS_Store
+.DS_Store
 /*.png
 !/assets/icon.png
 !/docs/*.png

@@ -5,7 +5,7 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
 Ядро песочницы (образ `pi-sandbox`, compose, nginx-прокси и настройки Pi) скопировано
 из `/Users/paul/DEV/AI/pi.dev/` в каталог [`core/`](core) и встроено в бинарник.
 
-![Интерфейс pi-dev-sandbox](docs/preview.png)
+![Интерфейс pi-dev-sandbox](docs/screenshot.png)
 
 Настройки — окно разделено на две части: слева меню разделов («Браузер», «LLM» и
 «Данные и ядро»), справа настройки выбранного раздела:
@@ -107,7 +107,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.3.6-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.3.7-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
