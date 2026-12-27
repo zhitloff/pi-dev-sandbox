@@ -1,0 +1,57 @@
+services:
+  pi:
+    build:
+      context: .
+      dockerfile: Dockerfile.pi
+    image: pi-sandbox
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./workspace:/workspace
+      - ./pi-agent:/root/.pi/agent
+    working_dir: /workspace
+    networks:
+      - isolated_network  # Только внутренняя сеть, без доступа к интернету и хосту
+
+  pi-web:
+    image: ghcr.io/agegr/pi-web:latest
+    restart: unless-stopped
+    # Образ рассчитан на пользователя node, а контейнер pi пишет в общий
+    # volume от root, поэтому запускаем pi-web тоже от root.
+    user: "0:0"
+    environment:
+      - HOME=/root
+      - PORT=30141
+      - PI_WEB_HOSTNAME=0.0.0.0
+      - PI_WEB_NO_OPEN=1
+      - PI_CODING_AGENT_DIR=/root/.pi/agent
+      - PI_WEB_SKIP_VERSION_CHECK=1
+      - PI_OFFLINE=1
+    volumes:
+      - ./workspace:/workspace
+      - ./pi-agent:/root/.pi/agent
+    networks:
+      - isolated_network  # Только внутренняя сеть, без доступа к интернету и хосту
+
+  proxy:
+    image: nginx:alpine
+    restart: unless-stopped
+    depends_on:
+      - pi
+      - pi-web
+    ports:
+      - "127.0.0.1:30141:30141"
+    volumes:
+      - ./nginx-proxy.conf:/etc/nginx/nginx.conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - isolated_network    # Через него pi ходит к проксируемой LLM
+      - host_network        # Обычная сеть с доступом к хосту
+
+networks:
+  isolated_network:
+    driver: bridge
+    internal: true          # Блокирует интернет для pi
+  host_network:
+    driver: bridge

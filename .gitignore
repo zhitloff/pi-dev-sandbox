@@ -1,0 +1,5 @@
+/target
+/.DS_Store
+/*.png
+!/assets/icon.png
+!/docs/*.png

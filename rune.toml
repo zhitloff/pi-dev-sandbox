@@ -1,0 +1,11 @@
+[dev]
+patch = []
+features = []
+bin = "pi-dev-sandbox"
+
+[bundle]
+name = "pi-dev-sandbox"
+id = "dev.pi.dev-sandbox"
+icon = "assets/icon.png"
+min_macos = "26.0"
+category = "public.app-category.developer-tools"

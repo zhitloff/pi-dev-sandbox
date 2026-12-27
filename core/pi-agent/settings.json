@@ -1,0 +1,6 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "defaultProvider": "local-llm",
+  "defaultModel": "neutrino-2",
+  "lastChangelogVersion": "1.12.0"
+}
