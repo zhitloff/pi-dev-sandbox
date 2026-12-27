@@ -227,6 +227,11 @@ fn scene_settings_llm(s: &mut State) {
     }
 }
 
+fn scene_settings_llm_menu(s: &mut State) {
+    scene_settings_llm(s);
+    s.llm.type_menu_open = Some(0);
+}
+
 fn scene_settings_data(s: &mut State) {
     scene_settings(s);
     s.settings_section = SettingsSection::Data;
@@ -260,6 +265,7 @@ fn main() {
             ("settings", scene_settings),
             ("settings-light", scene_settings_light),
             ("settings-llm", scene_settings_llm),
+            ("settings-llm-menu", scene_settings_llm_menu),
             ("settings-data", scene_settings_data),
         ],
         setup: Some(|s: &mut State, waker| s.backend.set_waker(waker)),
@@ -637,14 +643,22 @@ mod tests {
         rt.click_by_role("button", "Редактировать");
         rt.frame(0.0);
         assert!(rt.state.llm.providers[0].editing);
-        rt.find_by_role("radio", "OpenAI Chat Completions")
-            .expect("provider type options");
-        rt.click_by_role("radio", "Anthropic Messages");
+        rt.find_by_role("combobox", "Тип провайдера (API)")
+            .expect("provider type dropdown");
+        rt.click_by_role("combobox", "Тип провайдера (API)");
+        rt.frame(0.0);
+        rt.find("llm-type-menu").expect("open provider type menu");
+        assert_eq!(rt.state.llm.type_menu_open, Some(0));
+        rt.click_by_role("option", "Anthropic Messages");
         rt.frame(0.0);
         assert_eq!(rt.state.llm.providers[0].api, "anthropic-messages");
-        rt.click_by_role("radio", "OpenAI Chat Completions");
+        assert!(rt.find("llm-type-menu").is_none(), "menu closes after choosing");
+        rt.click_by_role("combobox", "Тип провайдера (API)");
+        rt.frame(0.0);
+        rt.click_by_role("option", "OpenAI Chat Completions");
         rt.frame(0.0);
         assert_eq!(rt.state.llm.providers[0].api, "openai-completions");
+        assert!(rt.find("llm-type-menu").is_none());
 
         rt.click_by_role("button", "Добавить провайдера");
         rt.frame(0.0);

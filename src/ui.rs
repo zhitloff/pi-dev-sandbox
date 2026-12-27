@@ -1,8 +1,8 @@
 //! The whole interface: sandbox dashboard, working directory picker, browser settings and logs.
 
 use rune::{
-    Color, Cx, El, FileDialogOptions, LineCap, ScrollSpec, Shadow, Shape, TextEdit, TextStyle, Tx,
-    canvas, col, el, row, text, text_input,
+    Align, Color, Cx, El, FileDialogOptions, HasPopup, LineCap, ScrollSpec, Shadow, Shape, Side,
+    TextEdit, TextStyle, Tx, canvas, col, el, row, text, text_input,
 };
 
 use crate::config::Config;
@@ -47,12 +47,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(titlebar_band(t))
         .child(header(s, t, dark))
         .child(content);
-    // Dialogs are drawn over the whole window, not inside the scrolling settings pane.
-    if s.show_settings
-        && s.settings_section == SettingsSection::Llm
-        && let Some(dialog) = llm_delete_dialog(s, t)
-    {
-        root = root.child(dialog);
+    // Dropdowns and dialogs are drawn over the whole window, not inside the scrolling pane.
+    if s.show_settings && s.settings_section == SettingsSection::Llm {
+        if let Some(menu) = llm_type_menu(s, t) {
+            root = root.child(menu);
+        }
+        if let Some(dialog) = llm_delete_dialog(s, t) {
+            root = root.child(dialog);
+        }
     }
     root
 }
@@ -1736,6 +1738,7 @@ fn llm_detail_card(s: &State, t: Theme) -> Option<El> {
     let index = s.llm.selected;
     let provider = s.llm.providers.get(index)?;
     let editing = provider.editing;
+    let type_menu_open = s.llm.type_menu_open == Some(index);
     let subtitle = if provider.original_key.is_none() {
         "Новый провайдер — заполните поля и нажмите «Сохранить»."
     } else if editing {
@@ -1769,6 +1772,7 @@ fn llm_detail_card(s: &State, t: Theme) -> Option<El> {
         actions = actions.child(
             button(t, ButtonKind::Secondary, "Редактировать", true, move |s: &mut State| {
                 s.llm.error = None;
+                s.llm.type_menu_open = None;
                 if let Some(provider) = s.llm.providers.get_mut(index) {
                     provider.editing = true;
                 }
@@ -1879,7 +1883,7 @@ fn llm_detail_card(s: &State, t: Theme) -> Option<El> {
         )
         .child(
             if editing {
-                llm_type_picker(t, index, &provider.api)
+                llm_type_picker(t, index, &provider.api, type_menu_open)
             } else {
                 llm_type_readonly(t, &provider.api)
             }
@@ -2022,110 +2026,181 @@ fn llm_type_readonly(t: Theme, api: &str) -> El {
         )
 }
 
-fn llm_type_picker(t: Theme, index: usize, current: &str) -> El {
+fn llm_type_picker(t: Theme, index: usize, current: &str, open: bool) -> El {
     let current = current.trim();
-    let mut options: Vec<(String, String, String)> = Vec::new();
-    let known = PROVIDER_TYPES.iter().any(|kind| kind.id == current);
-    if !current.is_empty() && !known {
-        options.push((
-            current.to_string(),
-            current.to_string(),
-            "Текущий тип из models.json — сохраняется как есть".to_string(),
-        ));
-    }
-    for kind in &PROVIDER_TYPES {
-        options.push((
-            kind.id.to_string(),
-            kind.label.to_string(),
-            kind.hint.to_string(),
-        ));
-    }
-    let mut list = col().w_full().gap(6.0);
-    for (option_index, (id, label, hint)) in options.iter().enumerate() {
-        let selected = current == id.as_str();
-        let chosen = id.clone();
-        let mark = if selected {
-            el().size(18.0, 18.0)
-                .radius(9.0)
-                .center()
-                .fill(t.accent)
-                .child(
-                    text("✓".to_string())
-                        .font(TextStyle::new(11.0, 700.0))
-                        .color(t.on_accent),
-                )
-        } else {
-            el().size(18.0, 18.0)
-                .radius(9.0)
-                .border(1.5, t.card_border_strong)
-                .border_layout()
-                .fill(Color::TRANSPARENT)
-        };
-        list = list.child(
-            row()
-                .key(format!("llm-type-{option_index}"))
-                .w_full()
-                .gap(10.0)
-                .padding(9.0)
-                .radius(9.0)
-                .center_y()
-                .focusable(true)
-                .role("radio")
-                .label(label.clone())
-                .checked(selected)
-                .fill(if selected {
-                    t.accent.alpha(if t.dark { 0.14 } else { 0.10 })
-                } else {
-                    t.control_track
-                })
-                .hover_fill(if selected { t.accent.alpha(0.22) } else { t.hover })
-                .press_fill(t.press)
-                .border(
-                    1.0,
-                    if selected {
-                        t.accent.alpha(0.55)
-                    } else {
-                        t.card_border
-                    },
-                )
-                .border_layout()
-                .on_press(move |s: &mut State| {
-                    s.llm.error = None;
-                    if let Some(provider) = s.llm.providers.get_mut(index) {
-                        provider.api = chosen.clone();
-                    }
-                })
-                .child(mark)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .shrink()
-                        .gap(2.0)
-                        .child(
-                            text(label.clone())
-                                .font(SMALL)
-                                .color(if selected { t.accent_text } else { t.text })
-                                .truncate(),
-                        )
-                        .child(
-                            text(format!("{id} · {hint}"))
-                                .font(TINY)
-                                .color(t.text_muted)
-                                .truncate(),
-                        ),
-                ),
-        );
-    }
+    let (value, color) = if current.is_empty() {
+        ("Выберите тип API".to_string(), t.text_secondary.alpha(0.55))
+    } else {
+        (
+            format!("{} · {}", provider_type_label(current), current),
+            t.text,
+        )
+    };
     col()
         .w_full()
-        .gap(6.0)
+        .gap(5.0)
         .child(
             text("Тип провайдера (API)".to_string())
                 .font(TINY)
                 .color(t.text_secondary),
         )
-        .child(list)
+        .child(
+            row()
+                .key(format!("llm-type-trigger-{index}"))
+                .w_full()
+                .h(34.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(8.0)
+                .border(1.0, if open { t.accent } else { t.card_border_strong })
+                .border_layout()
+                .fill(t.bg)
+                .focusable(true)
+                .role("combobox")
+                .label("Тип провайдера (API)")
+                .has_popup(HasPopup::Listbox)
+                .expanded(open)
+                .on_press(move |s: &mut State| {
+                    s.llm.type_menu_open =
+                        (s.llm.type_menu_open != Some(index)).then_some(index);
+                })
+                .child(
+                    text(value)
+                        .font(SMALL)
+                        .color(color)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(text("▾".to_string()).font(SMALL).color(t.text_secondary)),
+        )
+}
+
+/// Dropdown of provider API types. Rendered at the window root so scrolling doesn't clip it.
+fn llm_type_menu(s: &State, t: Theme) -> Option<El> {
+    if s.settings_section != SettingsSection::Llm {
+        return None;
+    }
+    let index = s.llm.type_menu_open?;
+    let provider = s.llm.providers.get(index)?;
+    if !provider.editing {
+        return None;
+    }
+    let current = provider.api.trim().to_string();
+    let mut options = col()
+        .w_full()
+        .gap(2.0)
+        .max_h(340.0)
+        .scroll(ScrollSpec::default());
+    // A type that came from models.json but isn't in the known list stays first.
+    if !current.is_empty() && !PROVIDER_TYPES.iter().any(|kind| kind.id == current) {
+        options = options.child(llm_type_option(
+            t,
+            index,
+            &current,
+            &current,
+            "Текущий тип из models.json — сохраняется как есть",
+            true,
+        ));
+        options = options.child(el().w_full().h(1.0).fill(t.separator));
+    }
+    for kind in &PROVIDER_TYPES {
+        options = options.child(llm_type_option(
+            t,
+            index,
+            kind.id,
+            kind.label,
+            kind.hint,
+            current == kind.id,
+        ));
+    }
+    Some(
+        col()
+            .key("llm-type-menu")
+            .w(460.0)
+            .max_h(380.0)
+            .gap(6.0)
+            .padding(8.0)
+            .radius(10.0)
+            .fill(t.card)
+            .border(1.0, t.card_border)
+            .border_layout()
+            .box_shadow(Shadow {
+                x: 0.0,
+                y: 10.0,
+                blur: 32.0,
+                spread: 0.0,
+                color: t.scrim,
+                inset: false,
+            })
+            .modal(true, |s: &mut State| s.llm.type_menu_open = None)
+            .anchored(
+                format!("llm-type-trigger-{index}"),
+                Side::Bottom,
+                Align::Start,
+                4.0,
+            )
+            .child(options),
+    )
+}
+
+fn llm_type_option(
+    t: Theme,
+    index: usize,
+    id: &str,
+    label: &str,
+    hint: &str,
+    selected: bool,
+) -> El {
+    let chosen = id.to_string();
+    row()
+        .w_full()
+        .gap(8.0)
+        .padding(8.0)
+        .radius(7.0)
+        .hover_fill(t.hover)
+        .focusable(true)
+        .role("option")
+        .label(label.to_string())
+        .checked(selected)
+        .on_press(move |s: &mut State| {
+            s.llm.error = None;
+            s.llm.type_menu_open = None;
+            if let Some(provider) = s.llm.providers.get_mut(index) {
+                provider.api = chosen.clone();
+            }
+        })
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .shrink()
+                .gap(1.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            text(label.to_string())
+                                .font(SMALL)
+                                .color(if selected { t.accent_text } else { t.text })
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(
+                            text(if selected { "✓" } else { "" }.to_string())
+                                .font(SMALL)
+                                .color(t.accent_text),
+                        ),
+                )
+                .child(
+                    text(format!("{id} · {hint}"))
+                        .font(TINY)
+                        .color(t.text_muted)
+                        .truncate(),
+                ),
+        )
 }
 
 fn llm_remote_card(s: &State, t: Theme, provider: &ProviderForm, index: usize) -> Option<El> {

@@ -263,6 +263,7 @@ impl State {
     pub fn select_llm_provider(&mut self, index: usize) {
         if index < self.llm.providers.len() {
             self.llm.selected = index;
+            self.llm.type_menu_open = None;
             self.llm.error = None;
         }
     }

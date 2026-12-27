@@ -572,6 +572,8 @@ pub struct LlmPage {
     pub load_error: Option<String>,
     pub error: Option<String>,
     pub pending_delete: Option<DeleteTarget>,
+    /// Provider index whose API-type dropdown is open (rendered at the window root).
+    pub type_menu_open: Option<usize>,
     pub next_request: u64,
 }
 
@@ -591,6 +593,7 @@ impl LlmPage {
                     load_error: Some(format!("не удалось прочитать {}: {err}", path.display())),
                     error: None,
                     pending_delete: None,
+                    type_menu_open: None,
                     next_request: 0,
                 };
             }
@@ -604,6 +607,7 @@ impl LlmPage {
                 load_error: Some(err),
                 error: None,
                 pending_delete: None,
+                type_menu_open: None,
                 next_request: 0,
             },
         }
@@ -630,6 +634,7 @@ impl LlmPage {
             load_error: None,
             error: None,
             pending_delete: None,
+            type_menu_open: None,
             next_request: 0,
         })
     }
@@ -638,11 +643,13 @@ impl LlmPage {
         self.providers.push(ProviderForm::blank());
         self.selected = self.providers.len() - 1;
         self.pending_delete = None;
+        self.type_menu_open = None;
         self.error = None;
     }
 
     /// Cancels editing: removes an unsaved provider or restores the saved one from the document.
     pub fn cancel_edit(&mut self, index: usize) {
+        self.type_menu_open = None;
         let Some(provider) = self.providers.get(index) else {
             return;
         };
@@ -765,6 +772,7 @@ impl LlmPage {
         }
         self.document = Some(document);
         self.error = None;
+        self.type_menu_open = None;
         Ok(())
     }
 
