@@ -5,6 +5,7 @@ mod browsers;
 mod config;
 mod core;
 mod http;
+mod models;
 mod paths;
 mod protocol;
 mod state;
@@ -17,6 +18,7 @@ use rune::{App, AppSpec, Cx, El, QuitResponse, TextEdit};
 
 use crate::browsers::Browser;
 use crate::config::Config;
+use crate::models::RemoteModels;
 use crate::protocol::Snapshot;
 use crate::state::{Service, SettingsSection, State, poll};
 
@@ -212,6 +214,19 @@ fn scene_settings_light(s: &mut State) {
     s.theme_override = Some(false);
 }
 
+fn scene_settings_llm(s: &mut State) {
+    scene_settings(s);
+    s.settings_section = SettingsSection::Llm;
+    if let Some(provider) = s.llm.providers.get_mut(0) {
+        provider.editing = true;
+        provider.remote = RemoteModels::Loaded(vec![
+            "neutrino-2".into(),
+            "qwen3.6-35b".into(),
+            "gemma-3-27b".into(),
+        ]);
+    }
+}
+
 fn scene_settings_data(s: &mut State) {
     scene_settings(s);
     s.settings_section = SettingsSection::Data;
@@ -244,6 +259,7 @@ fn main() {
             ("browser-missing", scene_browser_missing),
             ("settings", scene_settings),
             ("settings-light", scene_settings_light),
+            ("settings-llm", scene_settings_llm),
             ("settings-data", scene_settings_data),
         ],
         setup: Some(|s: &mut State, waker| s.backend.set_waker(waker)),
@@ -605,6 +621,136 @@ mod tests {
         rt.frame(0.0);
         assert!(!rt.state.show_settings);
         rt.find("workdir-card").expect("dashboard again");
+    }
+
+    #[test]
+    fn llm_settings_add_type_fetch_save_and_delete_with_confirmation() {
+        let mut s = ready_state("llm");
+        scene_settings(&mut s);
+        s.settings_section = SettingsSection::Llm;
+        let mut rt = runtime_with(s);
+        rt.find("llm-providers-card").expect("providers card");
+        rt.find("llm-detail-card").expect("provider detail");
+        assert_eq!(rt.state.llm.providers.len(), 1);
+        assert_eq!(rt.state.llm.providers[0].api, "openai-completions");
+
+        rt.click_by_role("button", "Редактировать");
+        rt.frame(0.0);
+        assert!(rt.state.llm.providers[0].editing);
+        rt.find_by_role("radio", "OpenAI Chat Completions")
+            .expect("provider type options");
+        rt.click_by_role("radio", "Anthropic Messages");
+        rt.frame(0.0);
+        assert_eq!(rt.state.llm.providers[0].api, "anthropic-messages");
+        rt.click_by_role("radio", "OpenAI Chat Completions");
+        rt.frame(0.0);
+        assert_eq!(rt.state.llm.providers[0].api, "openai-completions");
+
+        rt.click_by_role("button", "Добавить провайдера");
+        rt.frame(0.0);
+        assert_eq!(rt.state.llm.providers.len(), 2);
+        assert_eq!(rt.state.llm.selected, 1);
+        assert!(rt.state.llm.providers[1].editing);
+        rt.update(|s, _| {
+            let provider = &mut s.llm.providers[1];
+            provider.id = TextEdit::new("lmstudio");
+            provider.name = TextEdit::new("LM Studio");
+            provider.base_url = TextEdit::new("http://proxy:1234/v1");
+            provider.api_key = TextEdit::new("");
+        });
+        rt.frame(0.0);
+        assert_eq!(
+            rt.state.llm.providers[1].models_url(),
+            "http://proxy:1234/v1/models"
+        );
+
+        rt.update(|_, tx| tx.scroll_to_instant("settings-pane", 0.0, 520.0));
+        rt.frame(0.0);
+        rt.click_by_role("button", "Получить модели по /models");
+        rt.frame(0.0);
+        let request_id = rt
+            .state
+            .llm
+            .providers[1]
+            .fetch_request
+            .expect("fetch request id");
+        assert!(matches!(
+            rt.state.llm.providers[1].remote,
+            RemoteModels::Loading
+        ));
+        rt.update(|s, tx| {
+            s.apply_event(
+                Event::ModelsFetched {
+                    request_id,
+                    result: Ok(vec!["qwen3".into(), "llama3".into()]),
+                },
+                1.0,
+                tx,
+            );
+        });
+        rt.frame(0.0);
+        assert!(matches!(
+            &rt.state.llm.providers[1].remote,
+            RemoteModels::Loaded(ids) if ids.len() == 2
+        ));
+        rt.click_by_role_in("llm-remote-model-0", "button", "Добавить");
+        rt.frame(0.0);
+        assert!(rt.state.llm.providers[1].has_model("qwen3"));
+
+        rt.update(|_, tx| tx.scroll_to_instant("settings-pane", 0.0, 0.0));
+        rt.frame(0.0);
+        rt.click_by_role("button", "Сохранить");
+        rt.frame(0.0);
+        assert!(rt.state.llm.error.is_none(), "{:?}", rt.state.llm.error);
+        let file = rt.state.models_file();
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(saved["providers"]["lmstudio"]["name"], "LM Studio");
+        assert_eq!(
+            saved["providers"]["lmstudio"]["baseUrl"],
+            "http://proxy:1234/v1"
+        );
+        assert_eq!(saved["providers"]["lmstudio"]["models"][0]["id"], "qwen3");
+        assert!(saved["providers"]["lmstudio"].get("apiKey").is_none());
+        assert!(saved["providers"]["local-llm"].is_object());
+        assert!(!rt.state.llm.providers[1].editing);
+
+        // Deletion asks for confirmation; cancel keeps the provider.
+        rt.click_by_role("button", "Удалить");
+        rt.frame(0.0);
+        rt.find("llm-delete-dialog").expect("confirmation dialog");
+        rt.click_by_role_in("llm-delete-dialog", "button", "Отмена");
+        rt.frame(0.0);
+        assert!(rt.find("llm-delete-dialog").is_none());
+        assert_eq!(rt.state.llm.providers.len(), 2);
+        // Confirm removes it from the form and from models.json right away.
+        rt.click_by_role("button", "Удалить");
+        rt.frame(0.0);
+        rt.click_by_role_in("llm-delete-dialog", "button", "Удалить провайдера");
+        rt.frame(0.0);
+        assert_eq!(rt.state.llm.providers.len(), 1);
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert!(saved["providers"].get("lmstudio").is_none());
+        assert!(saved["providers"]["local-llm"].is_object());
+    }
+
+    #[test]
+    fn llm_settings_nav_and_cancel_unsaved_provider() {
+        let mut s = ready_state("llm-nav");
+        scene_settings(&mut s);
+        let mut rt = runtime_with(s);
+        rt.click_by_role("button", "LLM");
+        rt.frame(0.0);
+        assert_eq!(rt.state.settings_section, SettingsSection::Llm);
+        rt.find("llm-providers-card").expect("llm section");
+        rt.click_by_role("button", "Добавить провайдера");
+        rt.frame(0.0);
+        assert_eq!(rt.state.llm.providers.len(), 2);
+        rt.click_by_role("button", "Отмена");
+        rt.frame(0.0);
+        assert_eq!(rt.state.llm.providers.len(), 1);
+        assert!(rt.find("llm-detail-card").is_some());
     }
 
     #[test]

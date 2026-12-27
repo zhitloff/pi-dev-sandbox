@@ -7,10 +7,12 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
 
 ![Интерфейс pi-dev-sandbox](docs/preview.png)
 
-Настройки — окно разделено на две части: слева меню разделов («Браузер» и «Данные и ядро»),
-справа настройки выбранного раздела:
+Настройки — окно разделено на две части: слева меню разделов («Браузер», «LLM» и
+«Данные и ядро»), справа настройки выбранного раздела:
 
 ![Настройки](docs/settings.png)
+
+![Настройки LLM](docs/llm.png)
 
 ## Что умеет
 
@@ -42,6 +44,16 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
   сохраняется автоматически. Если поменять каталог у работающей песочницы, подсказка
   предложит нажать «Перезапустить» — новый каталог применится при пересоздании контейнеров.
   Кнопка «Открыть в Finder» открывает каталог в файловом менеджере.
+- **LLM-провайдеры (Настройки → LLM).** Редактор `pi-agent/models.json`: добавление,
+  редактирование и удаление провайдеров (удаление — с подтверждением в диалоге), выбор типа
+  API (`openai-completions`, `openai-responses`, `anthropic-messages`,
+  `google-generative-ai`), ключ и Base URL, список моделей с ID, именем, контекстом и
+  максимумом токенов. Кнопка «Получить модели по /models» запрашивает
+  `Base URL + /models`: сначала изнутри `proxy`-контейнера (`docker compose exec … wget`),
+  затем с хоста (`curl` или встроенный HTTP-клиент; `proxy` и `host.docker.internal`
+  заменяются на `127.0.0.1`). Полученные модели добавляются по одной или все сразу; выбор
+  типа, правки и модели сохраняются кнопкой «Сохранить» и применяются после перезапуска
+  контейнеров. Неизвестные ключи провайдеров и моделей из `models.json` сохраняются.
 - **Журнал** — вывод `docker compose` и служебные сообщения (сворачиваемый).
 - Тёмная и светлая темы (по системной теме или кнопкой в шапке).
 
@@ -90,7 +102,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.2.1-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.3.0-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
@@ -115,7 +127,7 @@ scripts/make-dmg.sh --rebuild   # то же, но сначала пересоб�
 pi-dev-sandbox/
 ├── core/                  # ядро из pi.dev (Dockerfile.pi, docker-compose.yaml,
 │                          #   nginx-proxy.conf, pi-agent/{models.json,settings.json})
-├── pi-agent/              # состояние Pi и Pi Web → /root/.pi/agent (сессии, настройки)
+├── pi-agent/              # состояние Pi и Pi Web → /root/.pi/agent (сессии, models.json, настройки)
 ├── workspace/             # рабочий каталог по умолчанию → /workspace
 ├── .env                   # WORKSPACE=... (путь, монтируемый в /workspace)
 ├── docker-compose.yaml    # сгенерированный compose с абсолютными путями
@@ -141,7 +153,7 @@ browser=/Applications/Google Chrome.app  # пусто → системный б�
 ```sh
 # сцены: stopped, stopped-light, running, running-light, starting, restarting, stopping,
 #        failed, docker-down, web-starting, partial, pending-workdir, browser-missing,
-#        settings, settings-light, settings-data
+#        settings, settings-light, settings-llm, settings-data
 PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
     --scene running --snap running.png --scale 2
 ./target/debug/pi-dev-sandbox --list-scenes
@@ -154,13 +166,18 @@ PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
   работать в фоне), тесты.
 - `src/ui.rs` — весь интерфейс (шапка, hero со статусом и кнопками, карточка рабочего
   каталога, карточка браузера, «О песочнице», журнал, экран настроек).
+- `src/models.rs` — `pi-agent/models.json`: формы провайдеров и моделей, сохранение с
+  проверкой и сохранением неизвестных полей, выбор типа API, запрос `/models` (docker →
+  curl → встроенный HTTP-клиент) и разбор ответа.
 - `src/theme.rs` — палитра и типографика тёмной/светлой темы (в стиле Neutrino).
 - `src/state.rs` — состояние экрана, действия (`request_start`, `request_restart`,
-  `request_stop`, `set_workdir`, `select_browser`, `open_pi_web`, …), применение событий
-  воркера, вывод `Service` из снимка контейнеров.
+  `request_stop`, `set_workdir`, `select_browser`, `save_llm_settings`,
+  `fetch_llm_models`, `open_pi_web`, …), применение событий воркера, вывод `Service` из
+  снимка контейнеров.
 - `src/backend.rs` — фоновый воркер: подготовка ядра и compose, запуск `docker compose`
   с потоковым выводом, отмена операции, опрос `compose ps -a --format json` раз в 1,5 с,
-  HTTP-проба Pi Web, поиск браузеров в отдельном потоке, запуск Docker Desktop.
+  HTTP-проба Pi Web, поиск браузеров и запрос списка LLM-моделей в отдельных потоках,
+  запуск Docker Desktop.
 - `src/core.rs` — встроенные файлы `core/`, материализация ядра, генерация compose.
 - `src/browsers.rs` — поиск установленных браузеров (macOS `.app` через `Info.plist` +
   `plutil`; Linux `.desktop`) и запуск URL в выбранном браузере (`open -a`, `xdg-open`).

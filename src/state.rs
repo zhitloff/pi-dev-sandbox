@@ -8,6 +8,7 @@ use rune::{LiveRegion, TextEdit, Tx};
 use crate::backend::Backend;
 use crate::browsers::{self, Browser};
 use crate::config::{Config, expand_path};
+use crate::models::{DeleteTarget, LlmPage, RemoteModels};
 use crate::paths::Paths;
 use crate::protocol::{Command, Event, Snapshot, clip_line};
 
@@ -64,6 +65,7 @@ pub fn service_from_snapshot(snapshot: &Snapshot) -> Service {
 pub enum SettingsSection {
     #[default]
     Browser,
+    Llm,
     Data,
 }
 
@@ -81,6 +83,8 @@ pub struct State {
     pub browsers_scanning: bool,
     pub show_settings: bool,
     pub settings_section: SettingsSection,
+    /// LLM providers and models from `<data>/pi-agent/models.json`.
+    pub llm: LlmPage,
     pub logs: Vec<String>,
     pub logs_open: bool,
     pub toast: Option<String>,
@@ -104,6 +108,7 @@ impl State {
         let workdir = config.workdir_or_default(&paths);
         let workdir_edit = TextEdit::new(workdir.display().to_string());
         let backend = Backend::new(paths.clone());
+        let llm = LlmPage::load(&paths.pi_agent_dir());
         State {
             paths,
             config,
@@ -117,6 +122,7 @@ impl State {
             browsers_scanning: false,
             show_settings: false,
             settings_section: SettingsSection::default(),
+            llm,
             logs: Vec::new(),
             logs_open: false,
             toast: None,
@@ -243,6 +249,116 @@ impl State {
         let now = tx.clock();
         self.show_toast(format!("Браузер: {name}"), now, tx);
         tx.announce(format!("Выбран браузер: {name}"), LiveRegion::Polite);
+    }
+
+    pub fn models_file(&self) -> PathBuf {
+        self.paths.pi_agent_dir().join("models.json")
+    }
+
+    pub fn add_llm_provider(&mut self) {
+        self.llm.add_provider();
+        self.settings_section = SettingsSection::Llm;
+    }
+
+    pub fn select_llm_provider(&mut self, index: usize) {
+        if index < self.llm.providers.len() {
+            self.llm.selected = index;
+            self.llm.error = None;
+        }
+    }
+
+    pub fn save_llm_settings(&mut self, tx: &mut Tx) {
+        let path = self.models_file();
+        match self.llm.save_to(&path) {
+            Ok(()) => {
+                let now = tx.clock();
+                self.logs.push(format!(
+                    "Настройки LLM сохранены: {} (провайдеров: {})",
+                    path.display(),
+                    self.llm.providers.len()
+                ));
+                self.show_toast("Настройки LLM сохранены", now, tx);
+                tx.announce("Настройки LLM сохранены", LiveRegion::Polite);
+            }
+            Err(message) => {
+                self.llm.error = Some(message.clone());
+                let now = tx.clock();
+                self.logs.push(format!("Ошибка: не удалось сохранить LLM: {message}"));
+                self.show_toast(
+                    format!("Не удалось сохранить: {}", clip_line(&message, 80)),
+                    now,
+                    tx,
+                );
+            }
+        }
+    }
+
+    /// Asks the worker to GET `baseUrl + /models` for the provider at `index`.
+    pub fn fetch_llm_models(&mut self, index: usize, tx: &mut Tx) {
+        let Some(provider) = self.llm.providers.get(index) else {
+            return;
+        };
+        if matches!(provider.remote, RemoteModels::Loading) {
+            return;
+        }
+        let url = provider.models_url();
+        if url.is_empty() {
+            let now = tx.clock();
+            self.show_toast("Сначала укажите Base URL провайдера", now, tx);
+            return;
+        }
+        self.llm.next_request += 1;
+        let request_id = self.llm.next_request;
+        if let Some(provider) = self.llm.providers.get_mut(index) {
+            provider.remote = RemoteModels::Loading;
+            provider.fetch_request = Some(request_id);
+        }
+        self.llm.error = None;
+        self.logs.push(format!("Запрос списка моделей: {url}"));
+        self.backend.send(Command::FetchModels { request_id, url });
+        tx.announce("Запрашиваем список моделей", LiveRegion::Polite);
+    }
+
+    /// Applies the deletion confirmed in the LLM dialog: providers are removed from
+    /// `models.json` immediately, models are removed from the form and saved with "Сохранить".
+    pub fn confirm_llm_delete(&mut self, tx: &mut Tx) {
+        let Some(target) = self.llm.pending_delete.take() else {
+            return;
+        };
+        match target {
+            DeleteTarget::Provider { index } => {
+                let path = self.models_file();
+                let name = self.llm.provider_label(index);
+                match self.llm.delete_provider(index, &path) {
+                    Ok(()) => {
+                        let now = tx.clock();
+                        self.logs.push(format!("LLM-провайдер удалён: {name}"));
+                        self.show_toast(format!("Провайдер удалён: {name}"), now, tx);
+                    }
+                    Err(message) => {
+                        let now = tx.clock();
+                        self.logs.push(format!(
+                            "Ошибка: не удалось удалить LLM-провайдера: {message}"
+                        ));
+                        self.show_toast(
+                            format!("Не удалось удалить: {}", clip_line(&message, 80)),
+                            now,
+                            tx,
+                        );
+                    }
+                }
+            }
+            DeleteTarget::Model { provider, model } => {
+                let name = self.llm.model_label(provider, model);
+                self.llm.remove_model(provider, model);
+                let now = tx.clock();
+                self.show_toast(
+                    format!("Модель удалена: {name} — сохраните изменения"),
+                    now,
+                    tx,
+                );
+            }
+        }
     }
 
     /// Opens Pi Web in the selected browser (system default when none is chosen). Falls back to
@@ -377,6 +493,43 @@ impl State {
                 self.browsers_scanning = false;
             }
             Event::Status(snapshot) => self.apply_status(*snapshot),
+            Event::ModelsFetched { request_id, result } => {
+                let Some(index) = self
+                    .llm
+                    .providers
+                    .iter()
+                    .position(|provider| provider.fetch_request == Some(request_id))
+                else {
+                    return;
+                };
+                let label = self.llm.provider_label(index);
+                match result {
+                    Ok(ids) => {
+                        let count = ids.len();
+                        if let Some(provider) = self.llm.providers.get_mut(index) {
+                            provider.fetch_request = None;
+                            provider.remote = RemoteModels::Loaded(ids);
+                        }
+                        self.logs
+                            .push(format!("Список моделей получен: {count} ({label})"));
+                        self.show_toast(format!("Сервер вернул моделей: {count}"), now, tx);
+                    }
+                    Err(message) => {
+                        if let Some(provider) = self.llm.providers.get_mut(index) {
+                            provider.fetch_request = None;
+                            provider.remote = RemoteModels::Failed(message.clone());
+                        }
+                        self.logs.push(format!(
+                            "Ошибка: список моделей ({label}): {message}"
+                        ));
+                        self.show_toast(
+                            format!("Список моделей: {}", clip_line(&message, 90)),
+                            now,
+                            tx,
+                        );
+                    }
+                }
+            }
             Event::OperationFinished { kind, result } => match result {
                 Ok(()) => {
                     self.service = service_from_snapshot(&self.snapshot);

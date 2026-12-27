@@ -39,6 +39,8 @@ pub struct Theme {
     pub good: Color,
     pub warn: Color,
     pub danger: Color,
+    /// Dimming layer behind modal dialogs.
+    pub scrim: Color,
 }
 
 impl Theme {
@@ -75,6 +77,7 @@ impl Theme {
             good: color("#4ADE80"),
             warn: color("#FBBF24"),
             danger: color("#F87171"),
+            scrim: color("#000000").alpha(0.55),
         }
     }
 
@@ -103,6 +106,7 @@ impl Theme {
             good: color("#16A34A"),
             warn: color("#D97706"),
             danger: color("#DC2626"),
+            scrim: color("#000000").alpha(0.35),
         }
     }
 }

@@ -177,6 +177,8 @@ pub enum Command {
     Stop,
     /// Re-scan installed browsers.
     DetectBrowsers,
+    /// GET `<url>` (provider `baseUrl + /models`) and report model ids back.
+    FetchModels { request_id: u64, url: String },
     /// Launch Docker Desktop when the daemon is not running.
     OpenDocker,
     Shutdown { ack: Option<Sender<()>> },
@@ -187,6 +189,7 @@ pub enum Event {
     Log(String),
     Status(Box<Snapshot>),
     Browsers(Vec<Browser>),
+    ModelsFetched { request_id: u64, result: Result<Vec<String>, String> },
     OperationFinished { kind: OpKind, result: Result<(), String> },
 }
 

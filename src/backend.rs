@@ -167,6 +167,7 @@ impl Worker {
             Command::Restart { workdir } => self.start_operation(OpKind::Restart, &workdir),
             Command::Stop => self.stop(),
             Command::DetectBrowsers => self.spawn_detect_browsers(),
+            Command::FetchModels { request_id, url } => self.spawn_fetch_models(request_id, url),
             Command::OpenDocker => self.open_docker(),
             Command::Shutdown { .. } => {}
         }
@@ -446,6 +447,25 @@ impl Worker {
             .spawn(move || {
                 let list: Vec<Browser> = browsers::detect();
                 emit_to(&events, &wake, Event::Browsers(list));
+            });
+    }
+
+    fn spawn_fetch_models(&self, request_id: u64, url: String) {
+        let events = self.events.clone();
+        let wake = self.wake.clone();
+        let docker = self.find_docker();
+        let paths = self.paths.clone();
+        let _ = thread::Builder::new()
+            .name("pi-dev-sandbox-models".into())
+            .spawn(move || {
+                let compose = paths.compose_file();
+                let result = crate::models::fetch_models(
+                    docker.as_deref(),
+                    &compose,
+                    &paths.root,
+                    &url,
+                );
+                emit_to(&events, &wake, Event::ModelsFetched { request_id, result });
             });
     }
 
