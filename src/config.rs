@@ -69,7 +69,8 @@ impl Config {
     }
 }
 
-/// Expands a leading `~` and returns an absolute-looking path without touching the filesystem.
+/// Expands a leading `~` and resolves relative paths against the current directory, so compose
+/// always receives an absolute mount path.
 pub fn expand_path(input: &str) -> PathBuf {
     let trimmed = input.trim();
     if trimmed == "~" {
@@ -81,7 +82,14 @@ pub fn expand_path(input: &str) -> PathBuf {
     {
         return home.join(rest);
     }
-    PathBuf::from(trimmed)
+    let path = PathBuf::from(trimmed);
+    if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(&path))
+            .unwrap_or(path)
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +133,9 @@ mod tests {
             assert_eq!(expand_path("~"), home);
         }
         assert_eq!(expand_path(" /tmp/a "), PathBuf::from("/tmp/a"));
+        let relative = expand_path("some/project");
+        assert!(relative.is_absolute());
+        assert!(relative.ends_with("some/project"));
     }
 
     #[test]

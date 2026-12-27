@@ -61,6 +61,11 @@ impl Paths {
     pub fn compose_file(&self) -> PathBuf {
         self.root.join("docker-compose.yaml")
     }
+
+    /// `.env` next to the runtime compose file; holds `WORKSPACE` mounted into `/workspace`.
+    pub fn env_file(&self) -> PathBuf {
+        self.root.join(".env")
+    }
 }
 
 pub fn home_dir() -> Option<PathBuf> {
@@ -196,6 +201,7 @@ mod tests {
         assert_eq!(paths.pi_agent_dir(), PathBuf::from("/tmp/pi-dev-sandbox-test/pi-agent"));
         assert_eq!(paths.default_workspace(), PathBuf::from("/tmp/pi-dev-sandbox-test/workspace"));
         assert_eq!(paths.compose_file(), PathBuf::from("/tmp/pi-dev-sandbox-test/docker-compose.yaml"));
+        assert_eq!(paths.env_file(), PathBuf::from("/tmp/pi-dev-sandbox-test/.env"));
     }
 
     #[test]

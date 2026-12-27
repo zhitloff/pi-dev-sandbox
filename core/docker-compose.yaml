@@ -7,7 +7,8 @@ services:
     stdin_open: true
     tty: true
     volumes:
-      - ./workspace:/workspace
+      # Рабочий каталог задаётся в .env (WORKSPACE=...) рядом с compose-файлом.
+      - "${WORKSPACE:?Укажите WORKSPACE в файле .env}:/workspace"
       - ./pi-agent:/root/.pi/agent
     working_dir: /workspace
     networks:
@@ -28,7 +29,8 @@ services:
       - PI_WEB_SKIP_VERSION_CHECK=1
       - PI_OFFLINE=1
     volumes:
-      - ./workspace:/workspace
+      # Рабочий каталог задаётся в .env (WORKSPACE=...) рядом с compose-файлом.
+      - "${WORKSPACE:?Укажите WORKSPACE в файле .env}:/workspace"
       - ./pi-agent:/root/.pi/agent
     networks:
       - isolated_network  # Только внутренняя сеть, без доступа к интернету и хосту

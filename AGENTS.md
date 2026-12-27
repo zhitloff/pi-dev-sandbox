@@ -34,11 +34,13 @@ agent (контейнеры `pi`, `pi-web`, `proxy`). Интерфейс и те
 
 ## Важные детали
 
-- `core/docker-compose.yaml` — источник правды для compose. `core::render_compose` заменяет
-  только `context: .`, `./workspace:/workspace`, `./pi-agent:/root/.pi/agent` и
-  `./nginx-proxy.conf:/etc/nginx/nginx.conf:ro`; если шаблон изменится и этих строк не станет,
-  тесты `core::tests` и запуск вернут ошибку. Volume-строки заключаются в кавычки целиком
-  (`'<путь>:/workspace'`), а `$` экранируется как `$$`.
+- `core/docker-compose.yaml` — источник правды для compose. Рабочий каталог передаётся как в
+  `opencode-sandbox`: `WORKSPACE=...` пишется в `<данные>/.env` рядом с compose-файлом, а compose
+  монтирует `${WORKSPACE:?...}:/workspace` в `pi` и `pi-web`. `core::render_compose` заменяет
+  только `context: .`, `./pi-agent:/root/.pi/agent` и `./nginx-proxy.conf:/etc/nginx/nginx.conf:ro`;
+  если шаблон изменится и этих строк/маркеров не станет, тесты `core::tests` и запуск вернут
+  ошибку. Volume-строки заключаются в кавычки целиком, а `$` экранируется как `$$`.
+  `docker compose` запускается с `--project-directory <данные>`, чтобы `.env` читался оттуда.
 - `pi-agent/` монтируется в `/root/.pi/agent` целиком (Pi Web сохраняет настройки атомарным
   `rename()`); начальные `models.json` и `settings.json` кладутся только если их нет.
 - Перезапуск — это `up -d --force-recreate --remove-orphans`, чтобы применялся новый рабочий

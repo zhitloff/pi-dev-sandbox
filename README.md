@@ -57,11 +57,12 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
 если они отличаются от встроенных), создаёт `pi-agent/` с начальными `models.json` и
 `settings.json` (существующие файлы не перезаписываются) и генерирует
 `<данные>/docker-compose.yaml` из `core/docker-compose.yaml`: в шаблоне заменяются только
-`context: .`, `./workspace:/workspace`, `./pi-agent:/root/.pi/agent` и
-`./nginx-proxy.conf:/etc/nginx/nginx.conf:ro` на абсолютные пути. Всё остальное
-(сервисы, сети, `isolated_network`, порт `127.0.0.1:30141`) остаётся как в pi.dev.
-Контейнеры запускаются под project name `pi-dev-sandbox`
-(`docker compose -f <данные>/docker-compose.yaml -p pi-dev-sandbox …`).
+`context: .`, `./pi-agent:/root/.pi/agent` и `./nginx-proxy.conf:/etc/nginx/nginx.conf:ro`
+на абсолютные пути. Рабочий каталог передаётся как в `opencode-sandbox`: он записывается
+в `<данные>/.env` (`WORKSPACE=...`), а compose монтирует `${WORKSPACE}:/workspace` в `pi` и
+`pi-web`. Всё остальное (сервисы, сети, `isolated_network`, порт `127.0.0.1:30141`) остаётся
+как в pi.dev. Контейнеры запускаются под project name `pi-dev-sandbox`
+(`docker compose -f <данные>/docker-compose.yaml --project-directory <данные> -p pi-dev-sandbox …`).
 
 Что не копируется из pi.dev: `.git`, `.idea`, runtime-состояние `pi-agent/` (сессии, креды,
 индексы) и примеры файлов из `pi.dev/workspace/`. Рабочий каталог по умолчанию —
@@ -86,7 +87,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.1.0-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.1.1-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
@@ -113,6 +114,7 @@ pi-dev-sandbox/
 │                          #   nginx-proxy.conf, pi-agent/{models.json,settings.json})
 ├── pi-agent/              # состояние Pi и Pi Web → /root/.pi/agent (сессии, настройки)
 ├── workspace/             # рабочий каталог по умолчанию → /workspace
+├── .env                   # WORKSPACE=... (путь, монтируемый в /workspace)
 ├── docker-compose.yaml    # сгенерированный compose с абсолютными путями
 └── config.txt             # workdir=... и browser=...
 ```

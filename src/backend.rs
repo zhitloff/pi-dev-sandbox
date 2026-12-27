@@ -232,6 +232,8 @@ impl Worker {
         cmd.arg("compose")
             .arg("-f")
             .arg(self.paths.compose_file())
+            .arg("--project-directory")
+            .arg(&self.paths.root)
             .arg("-p")
             .arg(paths::PROJECT_NAME)
             .arg("--ansi")
@@ -358,6 +360,8 @@ impl Worker {
             .arg("compose")
             .arg("-f")
             .arg(self.paths.compose_file())
+            .arg("--project-directory")
+            .arg(&self.paths.root)
             .arg("-p")
             .arg(paths::PROJECT_NAME)
             .arg("--ansi")
@@ -636,7 +640,7 @@ if [ "$1" = "compose" ]; then
   shift
   while [ $# -gt 0 ]; do
     case "$1" in
-      -f|-p|--ansi) shift 2 ;;
+      -f|-p|--ansi|--project-directory) shift 2 ;;
       *) break ;;
     esac
   done
@@ -727,8 +731,8 @@ exit 1
         assert!(snapshot.error.is_none());
         assert!(!snapshot.any_running());
         assert!(paths.core_dir().join("Dockerfile.pi").is_file());
-        let compose = std::fs::read_to_string(paths.compose_file()).unwrap();
-        assert!(compose.contains(&format!("'{}:/workspace'", workdir.display())));
+        let env = std::fs::read_to_string(paths.env_file()).unwrap();
+        assert!(env.contains(&format!("WORKSPACE=\"{}\"\n", workdir.display())));
 
         // Start
         backend.send(Command::Start {
@@ -757,9 +761,10 @@ exit 1
             })
         });
         assert!(events.iter().any(|event| matches!(event, Event::OperationFinished { kind: OpKind::Restart, result: Ok(()) })), "{events:?}");
-        let compose = std::fs::read_to_string(paths.compose_file()).unwrap();
-        assert!(compose.contains(&format!("'{}:/workspace'", workdir2.display())));
+        let env = std::fs::read_to_string(paths.env_file()).unwrap();
+        assert!(env.contains(&format!("WORKSPACE=\"{}\"\n", workdir2.display())));
         let docker_log = std::fs::read_to_string(&log).unwrap();
+        assert!(docker_log.contains("--project-directory"));
         assert!(docker_log.contains("up -d --force-recreate --remove-orphans"), "{docker_log}");
 
         // Stop
