@@ -1,8 +1,11 @@
 //! The whole interface: sandbox dashboard, working directory picker, browser settings and logs.
 
+use std::sync::OnceLock;
+
 use rune::{
-    Align, Color, Cx, El, FileDialogOptions, HasPopup, LineCap, ScrollSpec, Shadow, Shape, Side,
-    TextEdit, TextStyle, Tx, canvas, col, el, row, text, text_input,
+    Align, Color, Cx, El, FileDialogOptions, HasPopup, ImageLimits, LineCap, Pixels, ScrollSpec,
+    Shadow, Shape, Side, SurfaceFit, TextEdit, TextStyle, Tx, canvas, col, el, raster_rgba_contain,
+    row, text, text_input,
 };
 
 use crate::config::Config;
@@ -262,25 +265,25 @@ fn settings_button(t: Theme, open: bool) -> El {
         )
 }
 
-fn logo(t: Theme) -> El {
+/// The app bundle icon (`assets/icon.png`), decoded once and shared by the header logo.
+fn app_icon_pixels() -> &'static Pixels {
+    static ICON: OnceLock<Pixels> = OnceLock::new();
+    ICON.get_or_init(|| {
+        const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
+        // 256 px stays sharp for the 48 pt logo on HiDPI; the icon's own transparent margin
+        // leaves the rounded tile at 42 pt, matching the old logo box.
+        match raster_rgba_contain(ICON_PNG, 256, 256, ImageLimits::new()) {
+            Ok((w, h, rgba)) => Pixels::from_rgba(w, h, rgba),
+            Err(_) => Pixels::new(),
+        }
+    })
+}
+
+fn logo() -> El {
     el()
-        .size(42.0, 42.0)
-        .radius(12.0)
-        .center()
-        .linear_gradient(2.2, [(0.0, t.accent_hover), (1.0, t.accent_alt)])
-        .box_shadow(Shadow {
-            x: 0.0,
-            y: 4.0,
-            blur: 18.0,
-            spread: 0.0,
-            color: t.accent.alpha(if t.dark { 0.45 } else { 0.28 }),
-            inset: false,
-        })
-        .child(
-            text("π".to_string())
-                .font(TextStyle::new(25.0, 750.0))
-                .color(t.on_accent),
-        )
+        .size(48.0, 48.0)
+        .ml(-3.0)
+        .pixels_fit(app_icon_pixels(), SurfaceFit::Fit)
 }
 
 // ---------------------------------------------------------------------------
@@ -315,7 +318,7 @@ fn header(s: &State, t: Theme, dark: bool) -> El {
         .pb(14.0)
         .gap(12.0)
         .center_y()
-        .child(logo(t))
+        .child(logo())
         .child(
             col()
                 .gap(1.0)
