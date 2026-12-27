@@ -625,17 +625,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn snapshot_running(web_ready: bool) -> Snapshot {
-        let mut snapshot = Snapshot::with_names();
-        snapshot.checked = true;
-        snapshot.docker_found = true;
-        for service in &mut snapshot.services {
-            service.state = "running".into();
-        }
-        snapshot.web_ready = web_ready;
-        snapshot
-    }
+    use crate::test_support::snapshot_running;
 
     #[test]
     fn snapshot_derivation_covers_all_states() {

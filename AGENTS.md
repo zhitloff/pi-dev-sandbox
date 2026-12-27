@@ -7,7 +7,8 @@ agent (контейнеры `pi`, `pi-web`, `proxy`). Интерфейс и те
 образцу приложения Neutrino (`/Users/paul/DEV/AI/Neutrino`), ядро песочницы скопировано из
 `/Users/paul/DEV/AI/pi.dev`.
 
-- `src/` — исходники: `main.rs` (окно, сцены, жизненный цикл, тесты), `ui/` (интерфейс:
+- `src/` — исходники: `main.rs` (окно, жизненный цикл, тесты), `scenes.rs` (демо-сцены для
+  `--snap`/`--scene`), `test_support.rs` (общие тестовые фикстуры), `ui/` (интерфейс:
   `mod.rs` — окно и шапка, `components.rs` — общие компоненты, `dashboard.rs` — главный экран,
   `settings.rs` — настройки и браузеры, `llm.rs` — раздел LLM), `llm/` (`pi-agent/models.json`:
   `transport.rs` — запрос `/models`, `form.rs` — формы провайдеров и моделей, `page.rs` —
