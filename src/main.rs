@@ -317,7 +317,7 @@ mod tests {
         rt.find_by_role("button", "Остановить").expect("stop button");
         rt.find_by_role("button", "Открыть Pi Web").expect("browser button");
         rt.find("web-url").expect("web url");
-        assert_eq!(Config::web_url(), "http://127.0.0.1:30141/");
+        assert_eq!(Config::web_url(), "http://127.0.0.1:30141/?cwd=/workspace");
         assert_eq!(rt.state.selected_browser_name(), "Google Chrome");
     }
 

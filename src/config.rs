@@ -63,9 +63,13 @@ impl Config {
             .unwrap_or_else(|| paths.default_workspace())
     }
 
-    /// Pi Web address published by the `proxy` service on loopback.
+    /// Pi Web address published by the `proxy` service on loopback. `?cwd=/workspace` opens
+    /// Pi Web directly in the mounted working directory instead of the default `~/pi-cwd`.
     pub fn web_url() -> String {
-        format!("http://127.0.0.1:{}/", crate::paths::WEB_PORT)
+        format!(
+            "http://127.0.0.1:{}/?cwd=/workspace",
+            crate::paths::WEB_PORT
+        )
     }
 }
 
