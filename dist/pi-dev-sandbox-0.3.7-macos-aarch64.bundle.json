@@ -4,7 +4,7 @@
     {
       "bytes": 19029891,
       "format": "dmg",
-      "path": "/Users/paul/DEV/AI/pi-dev-sabdbox/dist/pi-dev-sandbox-0.3.7-macos-aarch64.dmg",
+      "path": "/Users/paul/DEV/AI/pi-dev-sandbox/dist/pi-dev-sandbox-0.3.7-macos-aarch64.dmg",
       "sha256": "2ff7c8bee02ddfe7b52eb1dcbd74d8087cda0941d122e4b9263fc75bee2800f6",
       "target_key": "darwin-aarch64-dmg"
     }

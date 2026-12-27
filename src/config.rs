@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn round_trips_workdir_and_browser() {
         let cfg = Config {
-            workdir: Some(PathBuf::from("/Users/paul/DEV/AI/pi-dev-sabdbox")),
+            workdir: Some(PathBuf::from("/Users/paul/DEV/AI/pi-dev-sandbox")),
             browser: Some("/Applications/Google Chrome.app".into()),
         };
         assert_eq!(Config::parse(&cfg.to_text()), cfg);
