@@ -191,6 +191,16 @@ impl State {
         }
     }
 
+    /// The `pi` container (CLI agent) is running and can be attached from a terminal.
+    pub fn pi_running(&self) -> bool {
+        self.service.is_running()
+            && self
+                .snapshot
+                .services
+                .iter()
+                .any(|svc| svc.name == "pi" && svc.is_running())
+    }
+
     /// Saved browser is no longer installed.
     pub fn browser_missing(&self) -> bool {
         self.browsers_loaded && self.config.browser.is_some() && self.selected_browser().is_none()
@@ -407,6 +417,23 @@ impl State {
                 self.report_error(
                     format!("Ошибка: не удалось открыть браузер: {}", clip_line(&message, 160)),
                     format!("Не удалось открыть браузер: {}", clip_line(&message, 90)),
+                    tx,
+                );
+            }
+        }
+    }
+
+    /// Opens a terminal attached to the `pi` container with the Pi agent started inside it.
+    pub fn open_pi_terminal(&mut self, tx: &mut Tx) {
+        if !self.pi_running() {
+            return;
+        }
+        match crate::terminal::open_pi(&self.paths) {
+            Ok(()) => tx.announce("Открываем терминал с Pi", LiveRegion::Polite),
+            Err(message) => {
+                self.report_error(
+                    format!("Ошибка: не удалось открыть терминал: {}", clip_line(&message, 160)),
+                    format!("Не удалось открыть терминал: {}", clip_line(&message, 90)),
                     tx,
                 );
             }

@@ -382,6 +382,7 @@ pub(super) fn hero_actions(s: &State, t: Theme) -> El {
 pub(super) fn endpoint_row(s: &State, t: Theme, running: bool) -> El {
     let url = Config::web_url();
     let web_ready = matches!(s.service, Service::Running { web_ready: true });
+    let pi_running = s.pi_running();
     let browser = s.selected_browser_name();
     row()
         .w_full()
@@ -422,6 +423,16 @@ pub(super) fn endpoint_row(s: &State, t: Theme, running: bool) -> El {
                 s.show_toast("Адрес скопирован", now, tx);
             })
             .key("copy-button"),
+        )
+        .child(
+            button_tx(
+                t,
+                ButtonKind::Secondary,
+                "Открыть терминал",
+                pi_running,
+                |s: &mut State, tx: &mut Tx| s.open_pi_terminal(tx),
+            )
+            .key("open-terminal-button"),
         )
         .child(
             button_tx(

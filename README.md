@@ -38,6 +38,9 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
   «Настройки» в шапке или «Изменить» в карточке браузера). Есть вариант
   «Системный браузер» (по умолчанию). Если сохранённый браузер удалён, приложение
   предупредит и откроет Pi Web в системном.
+- **Кнопка «Открыть терминал»** — открывает окно терминала (на macOS — Terminal.app),
+  подключается к контейнеру `pi` через `docker compose exec pi pi` и запускает Pi CLI
+  в рабочем каталоге `/workspace`. Кнопка активна, когда контейнер `pi` запущен.
 - **Выбор рабочего каталога.** Кнопка «Выбрать папку…» открывает нативный диалог выбора
   папки (Rune `Tx::open_folder`), путь можно также вписать или поправить вручную.
   Каталог монтируется в `/workspace` контейнеров `pi` и `pi-web`; путь проверяется и
@@ -107,7 +110,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.3.8-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.4.0-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
@@ -182,13 +185,14 @@ PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
 - `src/theme.rs` — палитра и типографика тёмной/светлой темы (в стиле Neutrino).
 - `src/state.rs` — состояние экрана, действия (`request_start`, `request_restart`,
   `request_stop`, `set_workdir`, `select_browser`, `save_llm_settings`,
-  `fetch_llm_models`, `open_pi_web`, …), применение событий воркера, вывод `Service` из
+  `fetch_llm_models`, `open_pi_web`, `open_pi_terminal`, …), применение событий воркера, вывод `Service` из
   снимка контейнеров.
 - `src/backend.rs` — фоновый воркер: подготовка ядра и compose, запуск `docker compose`
   с потоковым выводом, отмена операции, опрос `compose ps -a --format json` раз в 1,5 с,
   HTTP-проба Pi Web, поиск браузеров и запрос списка LLM-моделей в отдельных потоках,
   запуск Docker Desktop.
 - `src/core.rs` — встроенные файлы `core/`, материализация ядра, генерация compose.
+- `src/terminal.rs` — скрипт входа в контейнер `pi` и открытие его в терминале.
 - `src/browsers.rs` — поиск установленных браузеров (macOS `.app` через `Info.plist` +
   `plutil`; Linux `.desktop`) и запуск URL в выбранном браузере (`open -a`, `xdg-open`).
 - `src/config.rs` — `config.txt`; `src/paths.rs` — пути и поиск `docker`;

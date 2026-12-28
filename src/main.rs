@@ -10,6 +10,7 @@ mod paths;
 mod protocol;
 mod scenes;
 mod state;
+mod terminal;
 #[cfg(test)]
 mod test_support;
 mod theme;
@@ -112,6 +113,7 @@ mod tests {
         rt.find_by_role("button", "Перезапустить").expect("restart button");
         rt.find_by_role("button", "Остановить").expect("stop button");
         rt.find_by_role("button", "Открыть Pi Web").expect("browser button");
+        rt.find_by_role("button", "Открыть терминал").expect("terminal button");
         rt.find("web-url").expect("web url");
         assert_eq!(Config::web_url(), "http://127.0.0.1:30141/?cwd=/workspace");
         assert_eq!(rt.state.selected_browser_name(), "Google Chrome");
