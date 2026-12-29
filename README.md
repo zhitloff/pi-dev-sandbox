@@ -7,12 +7,14 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
 
 ![Интерфейс pi-dev-sandbox](docs/screenshot.png)
 
-Настройки — окно разделено на две части: слева меню разделов («Браузер», «LLM» и
-«Данные и ядро»), справа настройки выбранного раздела:
+Настройки — окно разделено на две части: слева меню разделов («Браузер», «LLM»,
+«Прокси (nginx)» и «Данные и ядро»), справа настройки выбранного раздела:
 
 ![Настройки](docs/settings.png)
 
 ![Настройки LLM](docs/llm.png)
+
+![Настройки прокси (nginx)](docs/proxy.png)
 
 ## Что умеет
 
@@ -62,6 +64,15 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
   доступного провайдера и его модель. Если настройки LLM или рабочий каталог изменены у
   запущенной песочницы, на главном экране появляется красное уведомление о необходимости
   нажать «Перезапустить» — после перезапуска оно исчезает.
+- **Прокси (nginx) (Настройки → Прокси (nginx)).** Редактор `core/nginx-proxy.conf`:
+  добавление, редактирование и удаление блоков `server` и `location` (порт `listen`,
+  `server_name`, путь, `proxy_pass`, заголовок `Host`, HTTP/1.1, отключение буферизации,
+  дополнительные директивы), а также правка файла целиком во вкладке «nginx.conf».
+  Блок публикации Pi Web на порту 30141 закреплён и в форме не редактируется, а
+  комментарии и неизвестные директивы сохраняются при сохранении. Изменения пишутся
+  в `<данные>/core/nginx-proxy.conf`, не перезаписываются при обновлении ядра и
+  применяются к работающей песочнице после «Перезапустить» (на главном экране
+  появляется уведомление). При сохранении проверяется синтаксис конфигурации.
 - **Журнал** — вывод `docker compose` и служебные сообщения (сворачиваемый).
 - Тёмная и светлая темы (по системной теме или кнопкой в шапке).
 
@@ -76,9 +87,11 @@ Docker-песочницы для **Pi coding agent** (`pi` CLI и веб-инт�
 | `core/nginx-proxy.conf` | проксирование локальной LLM (`proxy:8003`, `proxy:8008`) и публикация Pi Web |
 | `core/pi-agent/models.json`, `settings.json` | начальные настройки Pi (модель `local-llm` / `neutrino-2`) |
 
-При старте приложение раскладывает встроенную копию в `<данные>/core/` (обновляя файлы,
-если они отличаются от встроенных), создаёт `pi-agent/` с начальными `models.json` и
-`settings.json` (существующие файлы не перезаписываются) и генерирует
+При старте приложение раскладывает встроенную копию в `<данные>/core/`: `Dockerfile.pi` и
+`docker-compose.yaml` обновляются, если отличаются от встроенных, `nginx-proxy.conf`
+создаётся только при отсутствии (правки из раздела «Прокси» сохраняются), а `pi-agent/`
+получает начальные `models.json` и `settings.json` без перезаписи существующих файлов.
+Затем генерируется
 `<данные>/docker-compose.yaml` из `core/docker-compose.yaml`: в шаблоне заменяются только
 `context: .`, `./pi-agent:/root/.pi/agent` и `./nginx-proxy.conf:/etc/nginx/nginx.conf:ro`
 на абсолютные пути. Рабочий каталог передаётся как в `opencode-sandbox`: он записывается
@@ -110,7 +123,7 @@ cargo clippy --all-targets       # линтер (держим без преду�
 
 ### Дистрибутив macOS (DMG)
 
-Готовый образ лежит в `dist/pi-dev-sandbox-0.4.0-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
+Готовый образ лежит в `dist/pi-dev-sandbox-0.5.0-macos-aarch64.dmg` (Apple Silicon, macOS 26+).
 Внутри — `pi-dev-sandbox.app` и ярлык папки **Applications**: откройте DMG и перетащите
 приложение на ярлык. Подпись ad-hoc, поэтому на другом Mac при первом запуске может
 понадобиться правый клик → «Открыть» (либо
@@ -162,7 +175,7 @@ browser=/Applications/Google Chrome.app  # пусто → системный б�
 # сцены: stopped, stopped-light, running, running-light, starting, restarting, stopping,
 #        failed, docker-down, web-starting, partial, pending-workdir, restart-required,
 #        browser-missing, settings, settings-light, settings-llm, settings-llm-menu,
-#        settings-data
+#        settings-proxy, settings-proxy-raw, settings-data
 PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
     --scene running --snap running.png --scale 2
 ./target/debug/pi-dev-sandbox --list-scenes
@@ -176,8 +189,12 @@ PI_DEV_SANDBOX_DATA_DIR=/tmp/pi-dev-sandbox-demo ./target/debug/pi-dev-sandbox \
   тестовые фикстуры.
 - `src/ui/` — интерфейс: `mod.rs` (окно и шапка), `components.rs` (кнопки, карточки, пилюли),
   `dashboard.rs` (hero со статусом и кнопками, карточка рабочего каталога, карточка браузера,
-  «О песочнице», журнал), `settings.rs` (навигация настроек, браузеры, данные) и `llm.rs`
-  (провайдеры и модели).
+  «О песочнице», журнал), `settings.rs` (навигация настроек, браузеры, данные), `llm.rs`
+  (провайдеры и модели) и `proxy.rs` (прокси nginx: серверы, location, сырой конфиг).
+- `src/nginx/` — разбор, запись и представление `nginx-proxy.conf` (дерево директив с
+  комментариями, `ServerVm`, `LocationVm`, `NginxDocument`).
+- `src/proxy/` — форма настроек nginx: загрузка/сохранение `core/nginx-proxy.conf`,
+  переключение формы и сырого текста, валидация.
 - `src/llm/` — `pi-agent/models.json`: `transport.rs` (запрос `/models`: docker → curl →
   встроенный HTTP-клиент, преобразование адресов и разбор ответа), `form.rs` (формы
   провайдеров и моделей) и `page.rs` (загрузка, проверка, сохранение с неизвестными полями и

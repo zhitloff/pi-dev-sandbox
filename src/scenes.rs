@@ -221,6 +221,20 @@ pub(crate) fn scene_settings_llm_menu(s: &mut State) {
     s.llm.type_menu_open = Some(0);
 }
 
+pub(crate) fn scene_settings_proxy(s: &mut State) {
+    scene_settings(s);
+    s.settings_section = SettingsSection::Proxy;
+    if let Some(server) = s.proxy.servers.get_mut(0) {
+        server.editing = true;
+    }
+}
+
+pub(crate) fn scene_settings_proxy_raw(s: &mut State) {
+    scene_settings(s);
+    s.settings_section = SettingsSection::Proxy;
+    s.proxy.enter_raw_mode();
+}
+
 pub(crate) fn scene_settings_data(s: &mut State) {
     scene_settings(s);
     s.settings_section = SettingsSection::Data;
@@ -255,6 +269,8 @@ pub fn scenes() -> &'static [Scene] {
         ("settings-light", scene_settings_light),
         ("settings-llm", scene_settings_llm),
         ("settings-llm-menu", scene_settings_llm_menu),
+        ("settings-proxy", scene_settings_proxy),
+        ("settings-proxy-raw", scene_settings_proxy_raw),
         ("settings-data", scene_settings_data),
     ]
 }

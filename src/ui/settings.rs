@@ -8,6 +8,7 @@ use crate::theme::{H2, HERO, MONO_SMALL, SMALL, TINY, Theme};
 use super::components::*;
 use super::dashboard::*;
 use super::llm::*;
+use super::proxy::*;
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -32,6 +33,7 @@ pub(super) fn settings_content(s: &State, t: Theme) -> El {
                 pane = pane.child(detail);
             }
         }
+        SettingsSection::Proxy => pane = pane.child(proxy_settings(s, t)),
         SettingsSection::Data => pane = pane.child(data_card(s, t)),
     }
     if let Some(toast) = toast_el(s, t) {
@@ -58,6 +60,10 @@ pub(super) fn settings_section_copy(section: SettingsSection) -> (&'static str, 
         SettingsSection::Llm => (
             "LLM-провайдеры",
             "Провайдеры и модели из pi-agent/models.json. Добавляйте и редактируйте серверы, выбирайте тип API и получайте список моделей по /models.",
+        ),
+        SettingsSection::Proxy => (
+            "Прокси (nginx)",
+            "Серверы, порты и проброс в nginx-proxy.conf. Добавьте server и location для новой LLM или сервиса на хосте — например, http://host.docker.internal:1234.",
         ),
         SettingsSection::Data => (
             "Данные и ядро",
@@ -110,6 +116,7 @@ pub(super) fn settings_nav(s: &State, t: Theme) -> El {
     let items = [
         (SettingsSection::Browser, "Браузер", "Браузер для Pi Web"),
         (SettingsSection::Llm, "LLM", "Провайдеры и модели"),
+        (SettingsSection::Proxy, "Прокси (nginx)", "Проброс портов и серверы"),
         (SettingsSection::Data, "Данные и ядро", "Каталоги и файлы"),
     ];
     let mut list = col().w_full().gap(6.0);
@@ -148,6 +155,7 @@ pub(super) fn settings_nav_item(
     let key = match section {
         SettingsSection::Browser => "settings-nav-browser",
         SettingsSection::Llm => "settings-nav-llm",
+        SettingsSection::Proxy => "settings-nav-proxy",
         SettingsSection::Data => "settings-nav-data",
     };
     let mark = if selected {
@@ -386,7 +394,7 @@ pub(super) fn data_card(s: &State, t: Theme) -> El {
     card(t)
         .key("data-card")
         .child(info_row(t, "Каталог данных", &s.paths.root.display().to_string(), true))
-        .child(info_row(t, "Ядро песочницы (копия из pi.dev)", &core, true))
+        .child(info_row(t, "Ядро песочницы (копия из pi.dev; nginx-proxy.conf правится в разделе «Прокси»)", &core, true))
         .child(info_row(
             t,
             "Состояние Pi и Pi Web",

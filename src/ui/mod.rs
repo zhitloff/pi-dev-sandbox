@@ -3,6 +3,7 @@
 mod components;
 mod dashboard;
 mod llm;
+mod proxy;
 mod settings;
 
 use rune::{Color, Cx, El, col, el, row, text};
@@ -13,6 +14,7 @@ use crate::theme::{H1, SMALL, TINY, Theme};
 use components::*;
 use dashboard::*;
 use llm::*;
+use proxy::*;
 use settings::*;
 
 #[cfg(target_os = "macos")]
@@ -44,6 +46,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if let Some(dialog) = llm_delete_dialog(s, t) {
             root = root.child(dialog);
         }
+    }
+    if s.show_settings
+        && s.settings_section == SettingsSection::Proxy
+        && let Some(dialog) = proxy_delete_dialog(s, t)
+    {
+        root = root.child(dialog);
     }
     root
 }

@@ -6,8 +6,10 @@ mod config;
 mod core;
 mod http;
 mod llm;
+mod nginx;
 mod paths;
 mod protocol;
+mod proxy;
 mod scenes;
 mod state;
 mod terminal;
@@ -556,6 +558,99 @@ mod tests {
         rt.frame(0.0);
         assert_eq!(rt.state.llm.providers.len(), 1);
         assert!(rt.find("llm-detail-card").is_some());
+    }
+
+    #[test]
+    fn proxy_settings_nav_add_server_save_and_restart_notice() {
+        let mut s = ready_state("proxy");
+        scene_settings(&mut s);
+        let mut rt = runtime_with(s);
+        rt.click_by_role("button", "Прокси (nginx)");
+        rt.frame(0.0);
+        assert_eq!(rt.state.settings_section, SettingsSection::Proxy);
+        rt.find("proxy-toolbar-card").expect("proxy toolbar");
+        rt.find("proxy-servers-card").expect("servers card");
+        rt.find("proxy-detail-card").expect("server detail");
+        assert_eq!(rt.state.proxy.visible_count(), 2);
+        assert!(!rt.find("proxy-server-2").is_some());
+
+        rt.click_by_role("button", "Добавить сервер");
+        rt.frame(0.0);
+        assert_eq!(rt.state.proxy.servers.len(), 4);
+        assert_eq!(rt.state.proxy.selected, 3);
+        rt.update(|s, _| {
+            let server = s.proxy.servers.last_mut().unwrap();
+            server.listen = TextEdit::new("1234");
+            server.server_name = TextEdit::new("proxy");
+            server.locations[0].proxy_pass =
+                TextEdit::new("http://host.docker.internal:1234");
+            s.proxy.dirty = true;
+        });
+        rt.frame(0.0);
+        rt.click_by_role("button", "Сохранить");
+        rt.frame(0.0);
+        assert!(rt.state.proxy.error.is_none(), "{:?}", rt.state.proxy.error);
+        let conf = rt.state.proxy_conf_path();
+        let text = std::fs::read_to_string(&conf).unwrap();
+        assert!(text.contains("listen 1234;"));
+        assert!(text.contains("proxy_pass http://host.docker.internal:1234;"));
+        assert!(text.contains("listen 30141;"));
+        assert!(rt.state.nginx_config_changed);
+        assert!(rt.state.restart_required());
+        assert!(!rt.state.proxy.dirty);
+
+        // Delete a visible server after confirmation.
+        rt.update(|s, _| s.proxy.selected = 0);
+        rt.frame(0.0);
+        rt.click_by_role("button", "Удалить");
+        rt.frame(0.0);
+        rt.find("proxy-delete-dialog").expect("delete dialog");
+        rt.click_by_role_in("proxy-delete-dialog", "button", "Удалить сервер");
+        rt.frame(0.0);
+        assert_eq!(rt.state.proxy.servers.len(), 3);
+        assert!(rt.state.proxy.dirty);
+
+        rt.click_by_role("button", "← Назад");
+        rt.frame(0.0);
+        rt.find("restart-required").expect("red restart notice");
+        assert!(rt.state.restart_required());
+        rt.update(|s, tx| s.request_restart(tx));
+        assert!(!rt.state.nginx_config_changed);
+        assert!(!rt.state.restart_required());
+    }
+
+    #[test]
+    fn proxy_raw_mode_saves_valid_config_and_rejects_broken_syntax() {
+        let mut s = ready_state("proxy-raw");
+        scene_settings(&mut s);
+        let mut rt = runtime_with(s);
+        rt.click_by_role("button", "Прокси (nginx)");
+        rt.frame(0.0);
+        rt.click_by_role("tab", "nginx.conf");
+        rt.frame(0.0);
+        assert!(rt.find("proxy-raw-card").is_some());
+        rt.update(|s, _| {
+            s.proxy.raw = TextEdit::new("http {\n  server {\n");
+            s.proxy.dirty = true;
+        });
+        rt.frame(0.0);
+        rt.click_by_role("button", "Сохранить");
+        rt.frame(0.0);
+        assert!(rt.state.proxy.error.is_some());
+        assert!(!rt.state.nginx_config_changed);
+
+        rt.update(|s, _| {
+            s.proxy.raw = TextEdit::new(
+                "events {\n}\n\nhttp {\n    server {\n        listen 9999;\n        server_name _;\n        location / {\n            proxy_pass http://host.docker.internal:9999;\n        }\n    }\n}\n",
+            );
+            s.proxy.dirty = true;
+        });
+        rt.frame(0.0);
+        rt.click_by_role("button", "Сохранить");
+        rt.frame(0.0);
+        assert!(rt.state.proxy.error.is_none(), "{:?}", rt.state.proxy.error);
+        let text = std::fs::read_to_string(rt.state.proxy_conf_path()).unwrap();
+        assert!(text.contains("listen 9999;"));
     }
 
     #[test]

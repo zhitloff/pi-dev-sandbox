@@ -27,17 +27,30 @@ pub(super) const SERVICE_HINTS: [&str; 3] = [
 // ---------------------------------------------------------------------------
 // Main dashboard
 
-pub(super) fn restart_required_message(s: &State) -> Option<&'static str> {
+pub(super) fn restart_required_message(s: &State) -> Option<String> {
     if !s.restart_required() {
         return None;
     }
-    Some(if s.llm_config_changed && s.pending_workdir_change() {
-        "Изменены настройки LLM и рабочий каталог. Перезапустите сервис кнопкой «Перезапустить», чтобы применить изменения."
-    } else if s.llm_config_changed {
-        "Настройки LLM изменены. Перезапустите сервис кнопкой «Перезапустить», чтобы применить изменения."
+    let mut changed = Vec::new();
+    if s.llm_config_changed {
+        changed.push("настройки LLM");
+    }
+    if s.nginx_config_changed {
+        changed.push("настройки nginx");
+    }
+    if s.pending_workdir_change() {
+        changed.push("рабочий каталог");
+    }
+    let what = if changed.is_empty() {
+        "Настройки".to_string()
+    } else if changed.len() == 1 {
+        format!("Изменены {}", changed[0])
     } else {
-        "Рабочий каталог изменён. Перезапустите сервис кнопкой «Перезапустить», чтобы применить изменения."
-    })
+        format!("Изменены: {}", changed.join(", "))
+    };
+    Some(format!(
+        "{what}. Перезапустите сервис кнопкой «Перезапустить», чтобы применить изменения."
+    ))
 }
 
 pub(super) fn main_content(s: &State, t: Theme) -> El {
@@ -52,7 +65,7 @@ pub(super) fn main_content(s: &State, t: Theme) -> El {
         .gap(14.0)
         .child(hero(s, t));
     if let Some(message) = restart_required_message(s) {
-        content = content.child(callout(t, t.danger, message).key("restart-required"));
+        content = content.child(callout(t, t.danger, &message).key("restart-required"));
     }
     content = content
         .child(workdir_card(s, t))

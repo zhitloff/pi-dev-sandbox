@@ -18,6 +18,8 @@ pub const MODELS_JSON: &str = include_str!("../core/pi-agent/models.json");
 pub const SETTINGS_JSON: &str = include_str!("../core/pi-agent/settings.json");
 
 /// Files copied from the pi.dev core; refreshed whenever the embedded copy changes.
+/// `nginx-proxy.conf` is special: it is seeded only when missing because the user edits
+/// proxy servers in the application (see [`materialize_core`]).
 pub const CORE_FILES: &[(&str, &str)] = &[
     ("Dockerfile.pi", DOCKERFILE),
     ("docker-compose.yaml", COMPOSE_TEMPLATE),
@@ -53,10 +55,13 @@ fn write_if_changed(path: &Path, content: &str, overwrite: bool) -> Result<bool,
 }
 
 /// Writes the embedded core into `<data>/core`, refreshing files that differ.
+/// The editable `nginx-proxy.conf` is only seeded when missing so proxy servers added
+/// in the app survive restarts and updates.
 pub fn materialize_core(core_dir: &Path) -> Result<Vec<&'static str>, String> {
     let mut refreshed = Vec::new();
     for (name, content) in CORE_FILES {
-        if write_if_changed(&core_dir.join(name), content, true)? {
+        let overwrite = *name != "nginx-proxy.conf";
+        if write_if_changed(&core_dir.join(name), content, overwrite)? {
             refreshed.push(*name);
         }
     }
@@ -298,6 +303,22 @@ mod tests {
         assert!(again.refreshed.is_empty());
         assert!(again.seeded.is_empty());
         assert_eq!(std::fs::read_to_string(paths.pi_agent_dir().join("settings.json")).unwrap(), edited);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn prepare_preserves_user_edits_to_nginx_config() {
+        let root = temp_dir("nginx-preserved");
+        let paths = Paths::at(&root);
+        let workdir = root.join("work");
+        prepare(&paths, &workdir).unwrap();
+        let nginx_path = paths.core_dir().join("nginx-proxy.conf");
+        let edited = format!("{NGINX_CONF}\n# user server added in the app\n");
+        std::fs::write(&nginx_path, &edited).unwrap();
+
+        let again = prepare(&paths, &workdir).unwrap();
+        assert!(!again.refreshed.contains(&"nginx-proxy.conf"));
+        assert_eq!(std::fs::read_to_string(&nginx_path).unwrap(), edited);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

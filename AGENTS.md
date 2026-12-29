@@ -10,7 +10,8 @@ agent (контейнеры `pi`, `pi-web`, `proxy`). Интерфейс и те
 - `src/` — исходники: `main.rs` (окно, жизненный цикл, тесты), `scenes.rs` (демо-сцены для
   `--snap`/`--scene`), `test_support.rs` (общие тестовые фикстуры), `ui/` (интерфейс:
   `mod.rs` — окно и шапка, `components.rs` — общие компоненты, `dashboard.rs` — главный экран,
-  `settings.rs` — настройки и браузеры, `llm.rs` — раздел LLM), `llm/` (`pi-agent/models.json`:
+  `settings.rs` — настройки и браузеры, `llm.rs` — раздел LLM, `proxy.rs` — раздел nginx),
+  `nginx/` (разбор и запись `nginx-proxy.conf`), `proxy/` (форма и сохранение nginx), `llm/` (`pi-agent/models.json`:
   `transport.rs` — запрос `/models`, `form.rs` — формы провайдеров и моделей, `page.rs` —
   загрузка/сохранение и синхронизация `settings.json`), `state.rs` (состояние и действия),
   `backend.rs` (воркер: `docker compose`, статус, браузеры), `core.rs` (встроенное ядро и
@@ -35,7 +36,8 @@ agent (контейнеры `pi`, `pi-web`, `proxy`). Интерфейс и те
 - `./target/debug/pi-dev-sandbox --scene running --snap out.png --scale 2` — headless-снимок
   сцены (сцены: `stopped`, `stopped-light`, `running`, `running-light`, `starting`, `restarting`,
   `stopping`, `failed`, `docker-down`, `web-starting`, `partial`, `pending-workdir`,
-  `browser-missing`, `settings`, `settings-light`).
+  `browser-missing`, `settings`, `settings-light`, `settings-llm`, `settings-llm-menu`,
+  `settings-proxy`, `settings-proxy-raw`, `settings-data`).
 
 ## Важные детали
 

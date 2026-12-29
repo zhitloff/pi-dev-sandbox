@@ -11,6 +11,7 @@ use crate::config::{Config, expand_path};
 use crate::llm::{DeleteTarget, LlmPage, RemoteModels};
 use crate::paths::Paths;
 use crate::protocol::{Command, Event, OpKind, Snapshot, clip_line};
+use crate::proxy::{ProxyPage, nginx_conf_path};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Service {
@@ -66,6 +67,7 @@ pub enum SettingsSection {
     #[default]
     Browser,
     Llm,
+    Proxy,
     Data,
 }
 
@@ -87,6 +89,10 @@ pub struct State {
     pub llm: LlmPage,
     /// `models.json` was saved after the running containers started; they need a restart.
     pub llm_config_changed: bool,
+    /// nginx servers and locations from `<data>/core/nginx-proxy.conf`.
+    pub proxy: ProxyPage,
+    /// `nginx-proxy.conf` was saved after the running containers started; they need a restart.
+    pub nginx_config_changed: bool,
     pub logs: Vec<String>,
     pub logs_open: bool,
     pub toast: Option<String>,
@@ -111,6 +117,8 @@ impl State {
         let workdir_edit = TextEdit::new(workdir.display().to_string());
         let backend = Backend::new(paths.clone());
         let llm = LlmPage::load(&paths.pi_agent_dir());
+        let mut proxy = ProxyPage::default();
+        proxy.load(&paths);
         State {
             paths,
             config,
@@ -126,6 +134,8 @@ impl State {
             settings_section: SettingsSection::default(),
             llm,
             llm_config_changed: false,
+            proxy,
+            nginx_config_changed: false,
             logs: Vec::new(),
             logs_open: false,
             toast: None,
@@ -157,14 +167,23 @@ impl State {
     }
 
     /// True when the running sandbox uses an older configuration than the one saved in the
-    /// app (LLM settings or the working directory): a restart is needed to apply it.
+    /// app (LLM settings, nginx routes or the working directory): a restart is needed to apply it.
     pub fn restart_required(&self) -> bool {
-        self.service.is_running() && (self.llm_config_changed || self.pending_workdir_change())
+        self.service.is_running()
+            && (self.llm_config_changed
+                || self.nginx_config_changed
+                || self.pending_workdir_change())
     }
 
     fn note_llm_config_saved(&mut self) {
         if self.service.is_running() {
             self.llm_config_changed = true;
+        }
+    }
+
+    fn note_nginx_config_saved(&mut self) {
+        if self.service.is_running() {
+            self.nginx_config_changed = true;
         }
     }
 
@@ -237,6 +256,7 @@ impl State {
         let workdir = self.effective_workdir();
         self.applied_workdir = Some(workdir.clone());
         self.llm_config_changed = false;
+        self.nginx_config_changed = false;
         let (command, service, announce) = match kind {
             OpKind::Start => (
                 Command::Start { workdir },
@@ -260,6 +280,7 @@ impl State {
             return;
         }
         self.llm_config_changed = false;
+        self.nginx_config_changed = false;
         self.service = Service::Stopping;
         self.backend.send(Command::Stop);
         tx.announce("Остановка песочницы", LiveRegion::Polite);
@@ -386,6 +407,41 @@ impl State {
                 self.llm.remove_model(provider, model);
                 self.toast_now(
                     format!("Модель удалена: {name} — сохраните изменения"),
+                    tx,
+                );
+            }
+        }
+    }
+
+    pub fn proxy_conf_path(&self) -> PathBuf {
+        nginx_conf_path(&self.paths)
+    }
+
+    /// Saves the nginx form/raw editor into `<data>/core/nginx-proxy.conf`.
+    pub fn save_proxy_settings(&mut self, tx: &mut Tx) {
+        let path = self.proxy_conf_path();
+        match self.proxy.save() {
+            Ok(()) => {
+                self.note_nginx_config_saved();
+                let visible = self.proxy.visible_count();
+                self.logs.push(format!(
+                    "Настройки nginx сохранены: {} (серверов: {})",
+                    path.display(),
+                    visible
+                ));
+                if self.proxy.warnings.is_empty() {
+                    self.toast_now("Настройки nginx сохранены", tx);
+                    tx.announce("Настройки nginx сохранены", LiveRegion::Polite);
+                } else {
+                    self.toast_now("Настройки nginx сохранены — есть замечания", tx);
+                    tx.announce("Настройки nginx сохранены", LiveRegion::Polite);
+                }
+            }
+            Err(message) => {
+                self.proxy.error = Some(message.clone());
+                self.report_error(
+                    format!("Ошибка: не удалось сохранить nginx: {message}"),
+                    format!("Не удалось сохранить: {}", clip_line(&message, 80)),
                     tx,
                 );
             }
@@ -618,6 +674,7 @@ impl State {
         }
         if !self.service.is_running() {
             self.llm_config_changed = false;
+            self.nginx_config_changed = false;
         }
     }
 }
